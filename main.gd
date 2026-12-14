@@ -1351,7 +1351,7 @@ func room_step(dt: float) -> void:
 		hdir = facing(d)
 		hstep += dt
 		for axis in [Vector2(d.x, 0), Vector2(0, d.y)]:
-			var to: Vector2 = ipos + axis * 72 * dt
+			var to: Vector2 = ipos + axis * pace() * dt
 			if Rect2(52, 80, 216, 90).has_point(to) and not Rect2(112, 70, 96, 14).has_point(to) and not solid_in_room(to): ipos = to
 	else: hstep = 0.0
 	if ipos.y > 164 and absf(ipos.x - 160) < 18 and d.y > 0: leave()
@@ -1485,7 +1485,7 @@ func hub_step(dt: float) -> void:
 		hdir = facing(d)
 		hstep += dt
 		for axis in [Vector2(d.x, 0), Vector2(0, d.y)]:
-			var to: Vector2 = hpos + axis * 72 * dt
+			var to: Vector2 = hpos + axis * pace() * dt
 			if walkable(to): hpos = to
 	else: hstep = 0.0
 	if d.y < -0.6 and absf(d.x) < 0.5:
@@ -1590,6 +1590,15 @@ func gun_button(i: int) -> void:
 	write_save()
 
 # ---------- dive ----------
+# Shift or the left trigger runs
+func running() -> bool:
+	if Input.is_physical_key_pressed(KEY_SHIFT): return true
+	for j in Input.get_connected_joypads():
+		if Input.get_joy_axis(j, JOY_AXIS_TRIGGER_LEFT) > 0.4: return true
+	return false
+
+func pace() -> float: return 128.0 if running() else 72.0
+
 func input_dir() -> Vector2:
 	var d := Vector2.ZERO
 	var k: Array = save.keys
@@ -1858,8 +1867,8 @@ func tut_step() -> void:
 			elif state == "story" and story_next == "sort": pass
 		5: if state == "sort" and haul.size() > 0 and haul[sel].has("clean"): tut_set(6)
 		6: if state == "summary" or (state == "sort" and earned != 0): tut_set(7)
-		7: if state == "shop": tut_set(8)
-		8: if state != "shop": tut_set(-1)
+		7: if state == "shop" or (state == "inside" and SPOTS[room][2] <= 2): tut_set(8)
+		8: if not state in ["shop", "inside"]: tut_set(-1)
 	# a lost or abandoned dive starts the lesson again
 	if save.tut >= 1 and save.tut <= 4 and state in ["shore","summary"]: tut_set(0)
 	if save.tut in [5,6] and state in ["shore","summary"]: tut_set(7)
@@ -2283,7 +2292,7 @@ func draw_screen() -> void:
 				panel(Rect2(20,30,280,13), Color("1a2038"))
 				text(msg, 160, 34, Color("ffe060"), 1, true)
 			if last_input == "touch": text("DRAG TO WALK", 160, 168, Color.WHITE, 1, true)
-			else: text("WALK: WASD OR STICK    ENTER: SPACE OR A", 160, 168, Color.WHITE, 1, true)
+			else: text("WALK: WASD OR STICK (RUN: SHIFT / LT)    ENTER: SPACE OR A", 160, 168, Color.WHITE, 1, true)
 		"intro":
 			var who: String = BUYERS[buyer]
 			if scene_t > 1.6:

@@ -37,6 +37,9 @@ const PET_ART := {
 	"cat": [".........k.k", "c........ccc", ".c.......cEc", "..c.....cccw", "..cccccccww.", "..ccsccscc..", "..cccccccc..", "..c.c..c.c.."],
 	"dog": ["........dd..", ".......cccd.", "c......cEccw", ".c.....cccww", "..ccccccccw.", "..ccsssccc..", "..cwwwwccc..", "..c.c...c.c."]}
 const CAT_FISH := 10
+const START_MONEY := 300
+# seconds of work: animation, time
+const WORK := {"DIG": ["dig", 2.0], "PLANT": ["harvest", 1.5], "WATER": ["water", 1.5], "HARVEST": ["harvest", 2.0], "FERTILISE": ["harvest", 1.0]}
 const DOG_BONE := 12
 const STALL_FRONT := Vector2(170, 326)
 const NPCS := preload("res://npcs.gd")
@@ -51,6 +54,7 @@ const FARM_GATE := Vector2(788, -12)
 
 var f: Dictionary = {}
 var seed_sel := 0
+var job: Dictionary = {}     # field work in progress
 var last_clock := 0.0
 var store_tab := 0
 var slot := 1
@@ -143,10 +147,10 @@ func play_act(anim: String, secs: float) -> void:
 
 # which animation the player is in right now
 func pose(d: String, moving: bool) -> Array:
-	var fps := 10.0
+	var fps := 17.0 if running() else 10.0
 	var anim := "idle"
 	var f_i := 0
-	if chop > 0: return ["chop", int((1.2 - chop) / 0.15) % 4]
+	if chop > 0: return ["chop", int((chop_secs() - chop) / 0.15) % 4]
 	if act != "" and t < act_end and not moving: return [act, int(t * 7) % MC.ANIMS[act]]
 	if state in ["intro", "outro"] and d == "right": return ["sit", int(t * 1.5) % 2]
 	var loaded := int(f.logs) > 0 and int(f.wagon) == 0 and state == "shore"
@@ -255,7 +259,7 @@ func new_farm() -> void:
 	for i in PLOTS: plots.append({"owned": false, "soil": 0, "crop": "", "age": 0.0, "wet": false, "fert": false})
 	f = {"paths": [], "day": 1, "barn": {}, "plots": plots, "seeds": {}, "fert": 0, "tools": {"hoe": 30, "can": 40, "sickle": 30, "hammer": 10, "axe": 40},
 		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0},
-		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}, "loan": {}, "notice": "", "ban": 0, "tally": {}, "pets": {}, "cat_food": 0, "dog_food": 0}
+		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}, "loan": {}, "notice": "", "ban": 0, "tally": {}, "pets": {}, "cat_food": 0, "dog_food": 0, "scarecrow": 0, "sprinkler": 0, "compost": 0}
 
 func load_farm() -> void:
 	if testing() or not FileAccess.file_exists(farm_file(slot)): return
@@ -317,8 +321,8 @@ func new_day() -> void:
 	var rain := season() == 1
 	for p in f.plots:
 		if p.crop != "":
-			if p.wet or rain: p.age = float(p.age) + (0.5 if season() == 2 else 1.0)
-			p.wet = rain
+			if p.wet or rain: p.age = float(p.age) + grow_rate()
+			p.wet = rain or f.sprinkler > 0
 	for a in f.animals:
 		if a.fed: a.days = int(a.days) + 1
 		a.fed = a.kind == "hive" and int(f.flowers) > 0
@@ -373,6 +377,7 @@ func add_path(p: String) -> void:
 	if f.paths.is_empty():
 		f.career = p
 		f.guide = 0
+		save.coins += START_MONEY
 	if not has_path(p): f.paths.append(p)
 	show_goal = has_path("fisher")
 	if p == "farmer":
@@ -525,7 +530,34 @@ func interact() -> void:
 	if what.begins_with("CUT"): return start_chop()
 	if what.begins_with("LOOK"): return set_state("ranch")
 	if what.begins_with("OPEN"): return set_state("barn")
-	var p: Dictionary = f.plots[plot_here()]
+	if not job.is_empty(): return
+	var word: String = what.get_slice(" ", 0)
+	if WORK.has(word):
+		job = {"what": what, "plot": plot_here(), "at": 0.0, "dur": float(WORK[word][1])}
+		if word == "PLANT" and int(f.seeds.get(seed_name(), 0)) <= 0: job.dur = 0.0   # say so at once
+		if job.dur <= 0.0 or (testing() and not has_meta("slow")): return finish_job()
+		play_act(WORK[word][0], job.dur)
+		play("click")
+		return
+	do_field(what, plot_here())
+
+func finish_job() -> void:
+	var done := job
+	job = {}
+	act = ""
+	do_field(done.what, done.plot)
+
+func job_step(dt: float) -> void:
+	if job.is_empty(): return
+	if input_dir().length() > 0.2 or plot_here() != job.plot:
+		job = {}   # walking off leaves the work undone
+		act = ""
+		return
+	job.at += dt
+	if job.at >= job.dur: finish_job()
+
+func do_field(what: String, at_plot: int) -> void:
+	var p: Dictionary = f.plots[at_plot]
 	if what.begins_with("BUY"):
 		if save.coins < 60: return say("LAND COSTS 60.")
 		save.coins -= 60
@@ -533,31 +565,28 @@ func interact() -> void:
 	elif what.begins_with("DIG"):
 		if wear("hoe"):
 			p.soil = 1
-			play_act("dig", 0.8)
 	elif what.begins_with("PLANT"):
 		if int(f.seeds.get(seed_name(), 0)) <= 0: return say("NO SEEDS. TRY THE SEED SHOP.")
 		f.seeds[seed_name()] = int(f.seeds[seed_name()]) - 1
 		p.crop = seed_name()
 		bump("plant", 1)
-		play_act("harvest", 0.6)
 		p.age = 0.0
 		p.wet = season() == 1
 		p.fert = false
 	elif what.begins_with("WATER"):
 		if wear("can"):
 			p.wet = true
-			play_act("water", 0.9)
 			bump("water", 1)
 	elif what == "HARVEST":
 		if not wear("sickle"): return
 		var n := stock(p.crop, maxi(1, int(round((1.5 if p.fert else 1.0) * mult(1)))))
 		if not p.crop in f.grown: f.grown.append(p.crop)
 		if randf() < 0.2 * perk("cat"): n += stock(p.crop, 1)   # no mice in your field
+		if f.scarecrow and randf() < 0.25: n += stock(p.crop, 1)   # no crows either
 		say("+%d %s" % [n, p.crop.to_upper()])
 		bump("harvest", 1)
 		p.crop = ""
 		p.soil = 0
-		play_act("harvest", 0.8)
 		play("win")
 	else:
 		f.fert = int(f.fert) - 1
@@ -682,11 +711,13 @@ func log_room() -> int:
 	if int(f.horse) == 0: return 10
 	return [15, 25, 40][mini(int(f.wagon), horse_level()) - 1]
 
+func chop_secs() -> float: return 1.2 if testing() else 2.4
+
 func start_chop() -> void:
 	if chop > 0 or tree_near() < 0: return
 	if int(f.logs) >= log_room(): return say("YOU CANNOT CARRY MORE. SELL AT THE MILL.")
 	if not wear("axe"): return
-	chop = 1.2
+	chop = chop_secs()
 	chop_tree = tree_near()
 	play("click")
 
@@ -850,6 +881,53 @@ func draw_pet(i: int) -> void:
 	draw_set_transform(-draw_cam)
 	for h in love(i):   # a row of little hearts
 		draw_rect(Rect2(at.x - 10 + h * 4, at.y - 15, 3, 2), Color("e85068"))
+
+# ---------- growing, shown as it happens ----------
+func grow_rate() -> float: return (0.5 if season() == 2 else 1.0) * (1.25 if f.compost else 1.0)
+
+# crops and animals count whole days; a day turns over at 06:00
+func day_done() -> float: return fposmod(save.clock - 0.25, 1.0)
+
+func growth(p: Dictionary) -> float:
+	var need: float = CROPS[p.crop][2]
+	var today := day_done() * grow_rate() if p.wet else 0.0
+	return clampf((float(p.age) + today) / need, 0.0, 1.0 if ripe(p) else 0.99)
+
+# "about N minutes" of real play until it can be picked
+func grow_words(p: Dictionary) -> String:
+	var crop: String = p.crop.to_upper()
+	if ripe(p): return crop + ": READY TO PICK"
+	if not p.wet: return "%s: NEEDS WATER (%d%%)" % [crop, int(growth(p) * 100)]
+	var mornings := ceili((CROPS[p.crop][2] - float(p.age)) / grow_rate())
+	var mins := ceili((mornings - day_done()) * DAY_SECONDS / 60.0)
+	return "%s: %d%%, ABOUT %d MIN" % [crop, int(growth(p) * 100), maxi(1, mins)]
+
+func mini_bar(at: Vector2, w: float, k: float, colour: Color) -> void:
+	draw_rect(Rect2(at.x - 1, at.y - 1, w + 2, 5), Color("181020"))
+	draw_rect(Rect2(at, Vector2(w, 3)), Color("404858"))
+	draw_rect(Rect2(at, Vector2(w * clampf(k, 0, 1), 3)), colour)
+
+# seed choice with pictures, how long the crop underfoot needs, and work in progress
+func field_hud() -> void:
+	var at := hub_cam()
+	if job.size() > 0 or chop > 0:
+		var k: float = job.at / job.dur if job.size() > 0 else 1.0 - chop / chop_secs()
+		var head := hpos - at + Vector2(-20, -42)
+		hud.draw_rect(Rect2(head - Vector2(1, 1), Vector2(42, 7)), Color("181020"))
+		hud.draw_rect(Rect2(head, Vector2(40.0 * clampf(k, 0, 1), 5)), Color("f8d048"))
+		var word: String = job.what.get_slice(" ", 0) if job.size() > 0 else "CHOP"
+		text("%s %d%%" % [word, int(k * 100)], head.x + 20, head.y - 9, Color.WHITE, 1, true)
+	if not (hpos.y < 0 and hpos.x > 576 and hpos.x < 1032 and has_path("farmer")): return
+	var here := plot_here()
+	if here >= 0 and f.plots[here].crop != "":
+		hud.draw_rect(Rect2(82, 24, 164, 11), Color("181020"))
+		text(grow_words(f.plots[here]), 164, 27, Color("ffe060"), 1, true)
+	var names := CROPS.keys()
+	for n in names.size():
+		var r := Rect2(4, 96 + n * 17, 40, 16)
+		btn(r, "", func(): seed_sel = n, seed_sel == n)
+		hud.draw_texture(tex["i_" + names[n]], r.position + Vector2(2, 0))
+		text(str(int(f.seeds.get(names[n], 0))), r.position.x + 29, r.position.y + 6, Color.WHITE, 1, true)
 
 # ---------- the bank ----------
 func borrow(i: int) -> void:
@@ -1133,6 +1211,7 @@ func hub_step(dt: float) -> void:
 		routine(dt)
 	super.hub_step(dt)
 	pet_step(dt)
+	job_step(dt)
 
 func forest_step(dt: float) -> void:
 	if chop > 0:
@@ -1256,6 +1335,11 @@ func store_items() -> Array:
 	if store_tab == 0 and has_path("farmer"):
 		for c in CROPS: list.append(["%s SEEDS X3 (%d)" % [c.to_upper(), f.seeds.get(c, 0)], CROPS[c][0] * 3, func(): f.seeds[c] = int(f.seeds.get(c, 0)) + 3])
 		list.append(["FERTILISER X5 (%d)" % f.fert, 30, func(): f.fert = int(f.fert) + 5])
+		for buff in [["scarecrow", 80], ["sprinkler", 200], ["compost", 150]]:
+			list.append([buff[0].to_upper() + (" - OWNED" if f[buff[0]] else ""), buff[1], func():
+				if f[buff[0]]: return false
+				f[buff[0]] = 1
+				say({"scarecrow": "SCARECROW: CROWS STAY AWAY, BIGGER HARVESTS.", "sprinkler": "SPRINKLER: WATERS YOUR CROPS EVERY MORNING.", "compost": "COMPOST: CROPS GROW FASTER."}[buff[0]])])
 	if store_tab == 1 and has_path("woodcutter"):
 		list.append(["HORSE" + (" - OWNED" if f.horse else ""), 250, func():
 			if f.horse: return false
@@ -1323,6 +1407,8 @@ func intro_steps() -> Array:
 		["WHEN YOU CAN DO SOMETHING, A BUTTON APPEARS. PRESS E, A, OR TAP IT.", null, null],
 		["NOW LET US LEARN YOUR WORK. FOLLOW THE YELLOW ARROWS.", null, null]]
 
+func at_shop(id: int) -> bool: return state in ["inside", "shop", "store", "treats"] and SPOTS[room][2] == id
+
 func career_steps() -> Array:
 	var sleep_step := ["AT NIGHT, SLEEP IN YOUR BED. TAKE A LOOK INSIDE.", door(7), func(): return state == "inside" and SPOTS[room][2] == 7]
 	if f.career == "farmer":
@@ -1331,26 +1417,26 @@ func career_steps() -> Array:
 			["PRESS AGAIN TO PLANT. Q / X CHANGES THE SEED.", plot_rect(0).get_center(), func(): return f.plots.any(func(p): return p.crop != "")],
 			["NOW WATER IT. WATER EVERY DAY.", plot_rect(0).get_center(), func(): return f.plots.any(func(p): return p.wet)],
 			["THE BARN KEEPS YOUR HARVEST. OPEN IT.", BARN_DOOR, func(): return state == "barn"],
-			["BUY SEEDS AT THE SEED SHOP.", door(12), func(): return state == "store" and store_tab == 0],
-			["WORN TOOLS ARE FIXED BY THE BLACKSMITH.", door(14), func(): return state == "store" and store_tab == 2],
+			["SEED SHOP: WALK ONTO A STAND AND PRESS A TO BUY.", door(12), func(): return at_shop(12)],
+			["WORN TOOLS ARE FIXED BY THE BLACKSMITH.", door(14), func(): return at_shop(14)],
 			sleep_step]
 	if f.career == "woodcutter":
 		return [["THE FOREST IS BEHIND THE BACK ROAD. GO IN.", Vector2(300, -40), func(): return in_forest(hpos)],
 			["STAND BY A TREE AND PRESS X TO CUT IT.", Vector2(300, -40), func(): return int(f.logs) > 0],
-			["TAKE YOUR LOGS TO THE WOOD MILL.", door(17), func(): return state == "store" and store_tab == 5],
-			["THE CARPENTER BUILDS WAGONS.", door(16), func(): return state == "store" and store_tab == 4],
+			["TAKE YOUR LOGS TO THE WOOD MILL.", door(17), func(): return at_shop(17)],
+			["THE CARPENTER BUILDS WAGONS.", door(16), func(): return at_shop(16)],
 			sleep_step]
 	if f.career == "rancher":
 		return [["YOUR PEN IS UP THE LANE BESIDE YOUR HOUSE.", FARM_GATE, func(): return hpos.y < 0],
 			["WALK TO A PEN. FEED AND COLLECT THERE.", Vector2(876, -110), func(): return state == "ranch"],
 			["THE BARN KEEPS YOUR PRODUCE. SELL OR KEEP.", BARN_DOOR, func(): return state == "barn"],
-			["THE ANIMAL DEALER SELLS COWS, BEES AND MORE.", door(13), func(): return state == "store" and store_tab == 1],
-			["THE BUTCHER HANDLES GROWN PIGS.", door(15), func(): return state == "store" and store_tab == 3],
+			["THE ANIMAL DEALER SELLS COWS, BEES AND MORE.", door(13), func(): return at_shop(13)],
+			["THE BUTCHER HANDLES GROWN PIGS.", door(15), func(): return at_shop(15)],
 			sleep_step]
-	return [["THE GEAR SHOP SELLS AIR, FINS AND LAMPS.", door(2), func(): return state == "shop" and shop_id == 2],
-		["THE NET SHOP MAKES YOUR NET BIGGER.", door(1), func(): return state == "shop" and shop_id == 1],
-		["THE GUN SHOP ARMS YOU AGAINST SHARKS.", door(0), func(): return state == "shop" and shop_id == 0],
-		["THE BAKERY SELLS FOOD FOR YOUR NEXT DIVE.", door(5), func(): return state == "treats" and SPOTS[room][2] == 5],
+	return [["THE GEAR SHOP SELLS AIR, FINS AND LAMPS.", door(2), func(): return at_shop(2)],
+		["THE NET SHOP MAKES YOUR NET BIGGER.", door(1), func(): return at_shop(1)],
+		["THE GUN SHOP ARMS YOU AGAINST SHARKS.", door(0), func(): return at_shop(0)],
+		["THE BAKERY SELLS FOOD FOR YOUR NEXT DIVE.", door(5), func(): return at_shop(5)],
 		sleep_step,
 		["DIVE FROM THE END OF THE PIER.", door(-1), func(): return state in ["intro", "dive"]]]
 
@@ -1472,12 +1558,20 @@ func draw_ground(cam_at: Vector2) -> void:
 		if int(p.soil) == 1:
 			for row in range(4, 28, 7): draw_rect(Rect2(r.position + Vector2(1, row), Vector2(28, 1)), Color(0, 0, 0, 0.3))
 		if p.crop != "":
-			var grow := clampf(float(p.age) / CROPS[p.crop][2], 0.15, 1.0)
+			var grow := maxf(0.15, growth(p))
 			for k in 4:
 				var at := r.position + Vector2(8 + (k % 2) * 14, 10 + (k / 2) * 12)
 				draw_rect(Rect2(at - Vector2(1, 6 * grow), Vector2(2, 6 * grow)), Color("2c6c30"))
 				draw_circle(at - Vector2(0, 6 * grow), 1.5 + 2.5 * grow, Color(CROPS[p.crop][3]) if ripe(p) else Color("58a848"))
 			if p.fert: draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(3, 3)), Color("f8e858"))
+			mini_bar(r.position + Vector2(3, 25), 24, growth(p), Color("f8d048") if ripe(p) else (Color("60d060") if p.wet else Color("8890a4")))
+	if has_path("farmer"):
+		var at := Vector2(598, -100)
+		for item in ["scarecrow", "sprinkler", "compost"]:
+			if f[item]:
+				var tx: Texture2D = tex["i_" + item]
+				draw_texture_rect(tx, Rect2(at - Vector2(tx.get_width(), tx.get_height() * 2), Vector2(tx.get_size()) * 2), false)
+				at.y += 34
 	for pen in PENS.values():
 		draw_rect(pen, Color("8c7048"))
 		draw_rect(pen, Color("6b3f22"), false, 2)
@@ -1784,7 +1878,7 @@ func draw_screen() -> void:
 					var tx: Texture2D = tex[d[3]]
 					var size := Vector2(tx.get_size()) * 2
 					hud.draw_texture_rect(tx, Rect2(Vector2(28, 36) - size / 2, size), false)
-				btn(Rect2(50, 22, 220, 14), "%s%s - BUY" % [d[0], "" if d[1] < 0 else "  $%d" % d[1]] if d[1] >= 0 else "%s - TAKE" % d[0], use_room)
+				btn(Rect2(50, 22, 220, 14), d[0] if "OWNED" in d[0] or " MAX" in d[0] else "%s%s - BUY" % [d[0], "" if d[1] < 0 else "  $%d" % d[1]] if d[1] >= 0 else "%s - TAKE" % d[0], use_room)
 		"who":
 			panel(Rect2(20, 10, 280, 160))
 			text("WHO ARE YOU?", 160, 18, Color("ffd850"), 2, true)
@@ -1911,7 +2005,7 @@ func draw_screen() -> void:
 				btn(Rect2(3, 66 + 8 * f.paths.size(), 74, 12), "MISSIONS %d/%d" % [missions_done(), f.paths.size()], func(): set_state("missions"))
 				var what := farm_action()
 				if what != "": btn(Rect2(90, 142, 140, 16), what, interact)
-				if hpos.y < 0 and hpos.x > 576 and hpos.x < 1032 and has_path("farmer"): btn(Rect2(4, 98, 74, 13), "SEED: " + seed_name().to_upper(), func(): seed_sel = (seed_sel + 1) % CROPS.size())
+				field_hud()
 				if offer() != "": btn(Rect2(4, 114, 74, 13), "AN OFFER...", func(): set_state("paths"))
 				if guide_on() and f.guide < steps().size(): draw_guide()
 	if guide_on():
@@ -2342,6 +2436,22 @@ func farm_test() -> void:
 	await get_tree().process_frame
 	set_state("menu"); await get_tree().process_frame; ok = ok and buttons.size() >= 6
 	f.pets = {}
+	# starting money, timed work with a cancel, buffs, and time left
+	new_farm(); f.gender = "male"; save.coins = 0; add_path("farmer"); ok = ok and save.coins == START_MONEY
+	set_state("shore"); f.guide = -1; save.clock = 0.5; hpos = plot_rect(0).get_center(); set_meta("slow", true)
+	interact(); ok = ok and job.size() > 0 and int(f.plots[0].soil) == 0
+	job_step(1.0); ok = ok and int(f.plots[0].soil) == 0
+	job_step(1.5); ok = ok and job.is_empty() and int(f.plots[0].soil) == 1
+	interact(); hpos += Vector2(80, 0); job_step(0.1); ok = ok and job.is_empty() and f.plots[0].crop == ""
+	remove_meta("slow")
+	f.plots[0].crop = "tomato"; f.plots[0].wet = true; f.plots[0].age = 0.0
+	var early := growth(f.plots[0]); save.clock = 0.7; ok = ok and growth(f.plots[0]) > early and "MIN" in grow_words(f.plots[0])
+	var plain := grow_rate(); f.compost = 1; f.sprinkler = 1; ok = ok and grow_rate() > plain
+	new_day(); ok = ok and f.plots[0].wet
+	for i in SPOTS.size():
+		if SPOTS[i][2] != 12: continue
+		set_state("shore"); enter(i); ok = ok and at_shop(12) and displays().any(func(d): return d[0].begins_with("SPRINKLER"))
+	hpos = plot_rect(0).get_center(); set_state("shore"); await get_tree().process_frame
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 
