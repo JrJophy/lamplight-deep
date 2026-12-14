@@ -27,7 +27,7 @@ const GUIDES := ["TRAIL", "ARROW", "BEACON"]
 const HELP := [
 	["CIRCLE FISH AND FINDS WITH YOUR NET.","FISH AND TREASURE HAVE SEPARATE NETS.","NET GETTING FULL? CALL HELP FOR 10 (H / Y).","TOO HEAVY AND NO HELP? CUT, OR YOU SINK.","SWIM TO THE TOP TO KEEP YOUR HAUL.","SELL, THEN BUY NETS, GEAR AND GUNS."],
 	["THE FIELD IS UP THE LANE BY YOUR HOUSE.","DIG, PLANT, WATER, THEN HARVEST (E / A).","Q / X CHANGES THE SEED IN YOUR HAND.","WATER DAILY. RAIN DOES IT FOR YOU.","SEEDS: SEED SHOP. REPAIRS: BLACKSMITH.","SELL OR KEEP YOUR CROPS IN THE BARN."],
-	["YOUR PEN IS UP THE LANE BY YOUR HOUSE.","FEED DAILY, THEN COLLECT MILK AND EGGS.","BEES NEED FLOWERS. HONEY TAKES 2 DAYS.","BUY ANIMALS AT THE ANIMAL DEALER.","GROWN PIGS GO TO THE BUTCHER.","SELL OR KEEP PRODUCE IN THE BARN."]]
+	["YOUR PEN IS UP THE LANE BY YOUR HOUSE.","FEED DAILY, THEN COLLECT MILK AND EGGS.","BEES NEED FLOWERS. HONEY TAKES 2 DAYS.","ANIMALS AND FEED: THE ANIMAL DEALER.","GROWN PIGS GO TO THE BUTCHER.","SELL OR KEEP PRODUCE IN THE BARN."]]
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -67,7 +67,7 @@ func new_farm() -> void:
 	for i in PLOTS: plots.append({"owned": false, "soil": 0, "crop": "", "age": 0.0, "wet": false, "fert": false})
 	f = {"paths": [], "day": 1, "barn": {}, "plots": plots, "seeds": {}, "fert": 0, "tools": {"hoe": 30, "can": 40, "sickle": 30, "hammer": 10},
 		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0},
-		"owed": 0, "arrow": 0, "earned": {"farmer": 0, "rancher": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": ""}
+		"owed": 0, "arrow": 0, "feed": 0, "earned": {"farmer": 0, "rancher": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": ""}
 
 func load_farm() -> void:
 	if testing() or not FileAccess.file_exists(farm_file(slot)): return
@@ -78,6 +78,7 @@ func load_farm() -> void:
 	f.day = int(f.day)
 	f.guide = int(f.guide)
 	f.arrow = int(f.arrow)
+	f.feed = int(f.feed)
 
 func write_save() -> void:
 	if testing(): return
@@ -179,6 +180,7 @@ func add_path(p: String, bees := false) -> void:
 		f.seeds["tomato"] = int(f.seeds.get("tomato", 0)) + 3
 	elif p == "rancher":
 		f.pen = maxi(1, int(f.pen))
+		f.feed = int(f.feed) + 10
 		if bees:
 			f.flowers = maxi(3, int(f.flowers))
 			for i in 2: add_animal("hive")
@@ -335,14 +337,14 @@ func feed_all() -> void:
 			if have(c) > 0:
 				food = c
 				break
-		if food != "": f.barn[food] = have(food) - 1
-		elif save.coins >= 4: save.coins -= 4
+		if int(f.feed) > 0: f.feed = int(f.feed) - 1
+		elif food != "": f.barn[food] = have(food) - 1
 		else:
 			short += 1
 			continue
 		a.fed = true
 		fed += 1
-	say("FED %d ANIMALS." % fed if short == 0 else "NOT ENOUGH FOOD FOR %d." % short)
+	say("FED %d ANIMALS." % fed if short == 0 else "%d STILL HUNGRY. BUY FEED AT THE DEALER." % short)
 	play("click")
 	write_save()
 
@@ -428,6 +430,7 @@ func store_items() -> Array:
 		for c in CROPS: list.append(["%s SEEDS X3 (%d)" % [c.to_upper(), f.seeds.get(c, 0)], CROPS[c][0] * 3, func(): f.seeds[c] = int(f.seeds.get(c, 0)) + 3])
 		list.append(["FERTILISER X5 (%d)" % f.fert, 30, func(): f.fert = int(f.fert) + 5])
 	elif store_tab == 1 and has_path("rancher"):
+		list.append(["ANIMAL FEED X10 (%d)" % f.feed, 25, func(): f.feed = int(f.feed) + 10])
 		for a in ANIMALS:
 			list.append(["%s (%d)" % [a.to_upper() if a != "hive" else "BEES + QUEEN", f.animals.filter(func(x): return x.kind == a).size()], ANIMALS[a][0],
 				func():
@@ -534,6 +537,11 @@ func draw_ground(cam_at: Vector2) -> void:
 	super.draw_ground(cam_at)
 	var grass := Color(["4c8c48", "3c7450", "b8c8d0"][season()])
 	draw_rect(Rect2(cam_at.x, -200, W, 200), grass.darkened(0.45))
+	for road in [Rect2(0, 8, 576, 20), Rect2(1028, 8, TOWN_W - 1028, 20)]:
+		if not view_rect(cam_at).intersects(road): continue
+		draw_rect(road, Color("9c8468"))
+		for x in range(int(road.position.x), int(road.end.x), 9):
+			draw_rect(Rect2(x, 11 + (x % 3) * 4, 5, 3), Color("c0a884"))
 	draw_rect(Rect2(590, -190, 424, 190), grass)
 	for i in 260:
 		draw_rect(Rect2(594 + (i * 73) % 414, -186 + (i * 41) % 182, 1, 3), grass.darkened(0.25))
@@ -544,6 +552,7 @@ func draw_ground(cam_at: Vector2) -> void:
 			if y == -4 and x > 752 and x < 806: continue
 			draw_rect(Rect2(x, y - 8, 4, 12), Color("6b3f22"))
 			draw_rect(Rect2(x, y - 5, 22, 2), Color("8a5a30"))
+	draw_hill(grass)
 	for i in PLOTS:
 		var p: Dictionary = f.plots[i]
 		var r := plot_rect(i)
@@ -619,6 +628,32 @@ func draw_barn(b: Vector2) -> void:
 		draw_rect(Rect2(b + at, Vector2(10, 9)), INK)
 		draw_rect(Rect2(b + at + Vector2(1, 1), Vector2(8, 7)), Color("e8c050"))
 		draw_rect(Rect2(b + at + Vector2(4, 1), Vector2(1, 7)), Color("a87830"))
+
+# the farm sits on a terrace: stone face, stairs up the lane, rocks and lamps beside it
+func draw_hill(grass: Color) -> void:
+	for side in [Rect2(576, -2, 200, 20), Rect2(800, -2, 228, 20)]:
+		draw_rect(side, Color("6c6470"))
+		for row in 3:
+			for x in range(int(side.position.x) + (row % 2) * 6, int(side.end.x) - 8, 13):
+				draw_rect(Rect2(x, side.position.y + 1 + row * 6, 11, 5), Color("948c98") if (x + row) % 4 else Color("a8a0a8"))
+		draw_rect(Rect2(side.position, Vector2(side.size.x, 3)), grass.lightened(0.15))
+		draw_rect(Rect2(side.position.x, side.end.y, side.size.x, 5), Color(0, 0, 0, 0.3))
+		for x in range(int(side.position.x) + 10, int(side.end.x) - 8, 46):
+			draw_circle(Vector2(x, side.end.y + 6), 6, grass.darkened(0.3))
+			draw_circle(Vector2(x + 7, side.end.y + 8), 4, Color("807884"))
+	for i in 7:                                                    # stairs
+		var y := -10 + i * 6
+		draw_rect(Rect2(772 - i, y, 32 + i * 2, 6), Color("b8aca0"))
+		draw_rect(Rect2(772 - i, y, 32 + i * 2, 2), Color("dcd0c0"))
+		draw_rect(Rect2(772 - i, y + 5, 32 + i * 2, 1), Color("6c6470"))
+	for x in [762, 808]:
+		for y in [-6, 30]:
+			draw_rect(Rect2(x, y - 4, 6, 14), Color("807884"))
+			draw_rect(Rect2(x - 1, y - 7, 8, 4), Color("ffd870") if night() > 0.4 else Color("c8c0c8"))
+	for y in [46, 72, 104]:
+		for x in [768, 804]:
+			draw_circle(Vector2(x, y), 5, grass.darkened(0.2))
+			draw_rect(Rect2(x - 1, y - 2, 2, 2), Color("f86890"))
 
 var posed_frame := -1
 
@@ -753,7 +788,7 @@ func draw_screen() -> void:
 		"ranch", "barn", "store":
 			var head: String = {"ranch": "THE PEN", "barn": "THE BARN", "store": SPOTS[room][1]}[state]
 			panel(Rect2(8, 8, 304, 164))
-			text("%s   COINS %d" % [head, save.coins], 160, 14, Color("ffd850"), 1, true)
+			text("%s   COINS %d%s" % [head, save.coins, "   FEED %d" % f.feed if state == "ranch" else ""], 160, 14, Color("ffd850"), 1, true)
 			if state == "ranch":
 				if not has_path("rancher"): text("NO ANIMALS YET.", 160, 80, Color.WHITE, 1, true)
 				else:
@@ -798,8 +833,8 @@ func draw_screen() -> void:
 				minimap()
 				var what := farm_action()
 				if what != "": btn(Rect2(90, 142, 140, 16), what, interact)
-				if hpos.y < 0 and has_path("farmer"): btn(Rect2(226, 64, 90, 13), "SEED: " + seed_name().to_upper(), func(): seed_sel = (seed_sel + 1) % CROPS.size())
-				if offer() != "": btn(Rect2(226, 80, 90, 13), "AN OFFER...", func(): set_state("paths"))
+				if hpos.y < 0 and has_path("farmer"): btn(Rect2(4, 52, 74, 13), "SEED: " + seed_name().to_upper(), func(): seed_sel = (seed_sel + 1) % CROPS.size())
+				if offer() != "": btn(Rect2(4, 68, 74, 13), "AN OFFER...", func(): set_state("paths"))
 				if guide_on() and f.guide < steps().size(): draw_guide()
 	if state in ["shore", "dive"]: weather()
 
@@ -863,19 +898,46 @@ func draw_guide() -> void:
 		arrow_head(tip, a, 10)
 		text("%d M" % int(hpos.distance_to(goal) / 8), tip.x, tip.y + 10, Color.WHITE, 1, true)
 
-func map_point(p: Vector2) -> Vector2: return Vector2(234, 20) + Vector2(p.x, p.y + 196) / 16.0
+const RADAR := Vector2(286, 51)
+const RADAR_R := 29.0
+const RADAR_ZOOM := 7.0
+
+func map_point(p: Vector2) -> Vector2: return RADAR + (p - hpos) / RADAR_ZOOM
+
+func ring(at: Vector2, radius: float, points: int) -> PackedVector2Array:
+	var list := PackedVector2Array()
+	for i in points: list.append(at + Vector2.from_angle(i * TAU / points) * radius)
+	return list
+
+# a piece of the world, cut to the circle
+func radar_area(r: Rect2, c: Color) -> void:
+	var a := map_point(r.position)
+	var b := map_point(r.end)
+	var box_shape := PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)])
+	for part in Geometry2D.intersect_polygons(box_shape, ring(RADAR, RADAR_R, 32)):
+		if part.size() > 2 and not Geometry2D.triangulate_polygon(part).is_empty(): hud.draw_colored_polygon(part, c)
 
 func minimap() -> void:
-	panel(Rect2(232, 19, 85, 42), Color("1a2038"))
-	hud.draw_rect(Rect2(map_point(Vector2(590, -190)), Vector2(26, 12)), Color("4c8c48"))
-	for road in [139.0, 295.0]: hud.draw_line(map_point(Vector2(64, road)), map_point(Vector2(1224, road)), Color("988878"), 1)
-	hud.draw_line(map_point(Vector2(788, -10)), map_point(Vector2(788, 139)), Color("c0a078"), 1)
-	hud.draw_line(map_point(Vector2(0, 372)), map_point(Vector2(1280, 372)), Color("3870b0"), 3)
+	hud.draw_circle(RADAR, RADAR_R + 3, INK)
+	hud.draw_circle(RADAR, RADAR_R + 2, Color("8a7048"))
+	hud.draw_circle(RADAR, RADAR_R, Color("2c4830"))
+	radar_area(Rect2(590, -190, 424, 190), Color("4c8c48"))
+	for road in [Rect2(12, 10, 564, 16), Rect2(1028, 10, 240, 16), Rect2(64, 128, 1160, 22), Rect2(80, 284, 1144, 22), Rect2(228, 128, 24, 202), Rect2(776, -12, 24, 140)]:
+		radar_area(road, Color("b8a488"))
+	radar_area(Rect2(-200, 340, 1700, 90), Color("3870b0"))
+	radar_area(Rect2(216, 322, 48, 68), Color("9a6a40"))
 	for s in SPOTS:
+		var m := map_point(s[0] + Vector2(0, -20))
+		if m.distance_to(RADAR) > RADAR_R - 4: continue
 		var colour := Color("58d0ff") if s[2] == -1 else (Color("80ff80") if s[2] == 7 else (Color("888888") if s[2] in [9, 10, 11] else Color("ffa850")))
-		hud.draw_rect(Rect2(map_point(s[0]) - Vector2(1, 2), Vector2(3, 3)), colour)
-	if guide_on() and f.guide < steps().size() and fmod(t, 0.6) < 0.4: hud.draw_arc(map_point(steps()[f.guide][1]), 3, 0, TAU, 10, Color("ffe060"), 1)
-	hud.draw_rect(Rect2(map_point(hpos) - Vector2(1, 1), Vector2(3, 3)), Color.WHITE if fmod(t, 0.5) < 0.35 else Color("ff5050"))
+		hud.draw_rect(Rect2(m - Vector2(3, 2), Vector2(6, 5)), INK)
+		hud.draw_rect(Rect2(m - Vector2(2, 1), Vector2(4, 3)), colour)
+	if guide_on() and f.guide < steps().size():
+		var goal := map_point(steps()[f.guide][1])   # far targets stick to the rim
+		goal = RADAR + (goal - RADAR).limit_length(RADAR_R - 2)
+		if fmod(t, 0.6) < 0.4: hud.draw_circle(goal, 2.5, Color("ffe060"))
+	arrow_head(RADAR, Vector2(Vector2.RIGHT if hdir == "right" else (Vector2.LEFT if hdir == "left" else (Vector2.UP if hdir == "up" else Vector2.DOWN))).angle(), 4)
+	text("N", RADAR.x, RADAR.y - RADAR_R - 1, Color.WHITE, 1, true)
 
 # leaving a conversation or a screen
 func close_screen() -> void:
@@ -993,6 +1055,16 @@ func farm_test() -> void:
 	for i in 3:
 		f.arrow = i; hpos = Vector2(100, 139)
 		set_state("shore"); await get_tree().process_frame
+	# feed from the dealer, back road, frozen off-screen villagers
+	f.feed = 0; f.barn = {}; store_tab = 1; save.coins = 100
+	buy_item(store_items()[0]); ok = ok and f.feed == 10 and save.coins == 75
+	for a in f.animals: a.fed = a.kind == "hive"
+	var mouths: int = f.animals.filter(func(a): return not a.fed).size()
+	feed_all(); ok = ok and f.feed == maxi(0, 10 - mouths)
+	ok = ok and walkable(Vector2(300, 18)) and walkable(Vector2(788, 0))
+	set_state("shore"); hpos = Vector2(100, 139)
+	walkers[0].p = Vector2(1100, 139); walkers[0].wait = 0.0
+	hub_step(0.5); ok = ok and walkers[0].p == Vector2(1100, 139) and walkers[0].wait == 0.0
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 
@@ -1011,10 +1083,14 @@ func farm_shots() -> void:
 	save.coins = 420
 	f.career = "farmer"
 	f.guide = 1
-	for s in ["shore", "farm", "gun", "library", "home", "help"]:
+	for s in ["shore", "farm", "back", "lane", "dealer", "farshore"]:
 		set_state("shore")
 		save.clock = 0.45
-		hpos = Vector2(880, -30) if s == "farm" else Vector2(300, 139)
+		hpos = {"shore": Vector2(300, 139), "farm": Vector2(850, -80), "back": Vector2(540, 20), "lane": Vector2(788, 40), "dealer": Vector2(300, 139), "farshore": Vector2(1100, 139)}[s]
+		if s == "dealer":
+			store_tab = 1
+			room = 2
+			set_state("store")
 		if s in ["gun", "library"]: enter(2 if s == "gun" else 4)
 		if s == "home":
 			enter(8)

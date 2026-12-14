@@ -1456,7 +1456,7 @@ func draw_room() -> void:
 
 func walkable(p: Vector2) -> bool:
 	if Rect2(220, 320, 40, 68).has_point(p): return true    # pier
-	if not Rect2(12, 36, TOWN_W - 24, 294).has_point(p): return false
+	if not Rect2(12, 8, TOWN_W - 24, 322).has_point(p): return false
 	if Rect2(150, 306, 42, 16).has_point(p): return false   # fish stall
 	if Rect2(FOUNTAIN - Vector2(19, 13), Vector2(38, 26)).has_point(p): return false
 	for l in LAMPS:
@@ -1488,7 +1488,9 @@ func hub_step(dt: float) -> void:
 			if SPOTS[i][2] == -1 or absf(hpos.x - door_at.x) > 11 or hpos.y < door_at.y or hpos.y > door_at.y + 5: continue
 			if SPOTS[i][2] != 11: return enter(i)
 			if msg_t <= 0: say("LOCKED. NOBODY ANSWERS.")
+	var awake := Rect2(hub_cam(), Vector2(W, H)).grow(24)
 	for w in walkers:
+		if not awake.has_point(w.p): continue
 		if w.p.distance_to(hpos) < 26:
 			w.v = Vector2.ZERO
 			w.d = facing(hpos - w.p)
@@ -1912,10 +1914,14 @@ func walker(c: int, p: Vector2, d: String, moving: bool) -> void:
 
 var draw_cam := Vector2.ZERO
 
+func view_rect(cam_at: Vector2) -> Rect2:
+	return Rect2(cam_at, Vector2(W, H)).grow_individual(48, 16, 48, 100)
+
 func draw_ground(cam_at: Vector2) -> void:
 	draw_cam = cam_at
 	draw_set_transform(-cam_at)
-	draw_texture(tex.ground, Vector2.ZERO)
+	var part := view_rect(cam_at).intersection(Rect2(Vector2.ZERO, tex.ground.get_size()))
+	draw_texture_rect_region(tex.ground, part, part)
 	draw_rect(Rect2(0,330,TOWN_W,4), Color("c8bcac"))
 	draw_rect(Rect2(0,334,TOWN_W,6), Color("7c7068"))
 	draw_rect(Rect2(0,340,TOWN_W,64), Color("24507c"))
@@ -1945,7 +1951,9 @@ func draw_town(cam_at: Vector2, people: Array) -> void:
 			list.append([door.y, ("cabin" if spot[2] == 7 else "house%d" % SPOTS.find(spot)) + ("_n" if night() > 0.55 else ""), door + Vector2(6 if spot[2] != 7 else 0, 0), 0.5 if behind else 1.0])
 	for i in BUSHES.size(): list.append([BUSHES[i].y + 4, "bush", BUSHES[i] + Vector2(0, 6), 1.0])
 	for i in TOWN_W / 16:
-		if absf(8 + i*16 - 788) > 24: list.append([34.0, "tree", Vector2(8 + i*16, 36 + (i % 2) * 3), 1.0])
+		var tx := 8 + i*16
+		if tx > 576 and tx < 1028: continue   # the farm: no forest beyond its fence
+		for row in 3: list.append([4.0 - row*26, "tree", Vector2(tx + row*5, 2 - row*26 + (i % 2) * 3), 1.0])
 	list.append([FOUNTAIN.y + 10, "fountain", FOUNTAIN, 1.0])
 	for i in 8:
 		for x in [6, TOWN_W - 6]: list.append([70.0 + i*34, "tree", Vector2(x, 70 + i*34), 1.0])
@@ -1957,7 +1965,9 @@ func draw_town(cam_at: Vector2, people: Array) -> void:
 		if SPOTS[i][2] != -1 and i % 2 == 0: list.append([SPOTS[i][0].y + 3, "barrel", SPOTS[i][0] + Vector2(-32, 3), 1.0])
 	for p in people: list.append([p[1].y, "who", p, 1.0])
 	list.sort_custom(func(a, b): return a[0] < b[0])
+	var view := view_rect(cam_at)
 	for o in list:
+		if not view.has_point(o[2][1] if o[1] == "who" else o[2]): continue
 		match o[1]:
 			"who": walker(o[2][0], o[2][1], o[2][2], o[2][3])
 			"egg": if fmod(t + o[2].x, 1.6) < 0.25: draw_rect(Rect2(o[2] - Vector2(1,1), Vector2(3,3)), Color.WHITE)
