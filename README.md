@@ -14,5 +14,9 @@ The town is a walkable top-down map: gear, net and gun shops, an aquarium, a log
 
 Sealed hoards take three cracks to open, each 100 m hides a landmark, your depth record is marked in the water, and controllers vibrate (Options: VIBE).
 
+Sprites live in `assets/sprites.png` (our own art). Edit it to reskin, or rebuild it with `godot --headless -- --sheet`.
+
+Search the bushes and corners of town for hidden coins.
+
 Built with Godot 4.8 (MIT). Art and music are generated in code (`main.gd`).
 Check: `godot --headless -- --test`

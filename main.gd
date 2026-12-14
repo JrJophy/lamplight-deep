@@ -35,8 +35,13 @@ const KINDS := [
 const FISH := [["SPRAT",6,1,0.0,"a8c8e0"],["RED SNAPPER",14,2,0.0,"e0604a"],["BLUE TANG",18,2,0.15,"3a80e0"],["PUFFER",28,4,0.3,"d8c060"],["MOONFISH",40,3,0.45,"d8d8f8"],["VIOLET RAY",60,6,0.6,"9a60c8"],["GHOST FISH",90,2,0.75,"a0f8e0"],["LANTERN KOI",200,3,0.2,"ffb820"]]
 const EVENTS := ["","GOLDEN TIDE! RICHER FINDS TODAY.","BLACK WATER. WEAK LAMP, TRIPLE COMBOS.","SHOAL RUSH! FISH EVERYWHERE.","A HUGE SHARK GUARDS A HOARD BELOW."]
 const PEOPLE := ["BAKER ANA","OLD TOMAS","MIRA THE BRIDE","DOCTOR VELL","LITTLE PIP"]
-# door position, label, shop id (-1 dive, 3 aquarium, 4 logbook)
-const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,200),"AQUARIUM",3],[Vector2(384,200),"LOGBOOK",4],[Vector2(240,296),"DIVE",-1]]
+# door position, label, id (-1 dive, 0-2 shops, 3 aquarium, 4 logbook, 5 bakery, 6 curios)
+const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,200),"AQUARIUM",3],[Vector2(384,200),"LOGBOOK",4],[Vector2(240,296),"DIVE",-1],[Vector2(560,100),"BAKERY",5],[Vector2(544,200),"CURIOS",6]]
+const TOWN_W := 640
+const ROOFS := ["58a058","4878c0","d05048","40a0b0","9068b0","","d89040","c060a0"]
+const BUSHES := [Vector2(34,128),Vector2(150,62),Vector2(175,140),Vector2(320,70),Vector2(316,168),Vector2(470,140),Vector2(490,66),Vector2(612,130),Vector2(605,225),Vector2(40,230),Vector2(160,230),Vector2(322,232),Vector2(462,226),Vector2(180,70)]
+# one-time secrets: position, coins, words
+const EGGS := [[Vector2(400,52),150,"BEHIND THE GUN SHOP: A GOLDEN DUCK!"],[Vector2(24,244),100,"A MESSAGE IN A BOTTLE, WITH COINS!"],[Vector2(620,52),200,"THE MAYOR'S HIDDEN PURSE!"],[Vector2(96,152),80,"A LOOSE STONE... SOMEBODY'S SAVINGS."]]
 const KEEPERS := ["SMITH BRAN","NET-MAKER OLA","OLD DIVER FINN"]
 const GREET := [["POINTY END GOES AT THE FISH, FRIEND.","BACK AGAIN? THE EELS MUST LOVE YOU."],["EVERY KNOT HERE I TIED MYSELF.","A GOOD NET FORGIVES A BAD SWIMMER."],["BREATHE EASY. WELL, UP HERE YOU CAN.","I DOVE FOR FORTY YEARS. KEPT MOST OF MY TOES."]]
 const BROKE := ["COINS FIRST, HERO.","NOT WITH THOSE POCKETS.","COME BACK RICHER."]
@@ -85,6 +90,8 @@ var old_best := 0
 var beat_best := false
 var seen_sights: Array = []
 var beat := 0.0
+var searched: Array = []
+var quest_done := false
 var buttons: Array = []
 var focus := 0
 var rebinding := -1
@@ -150,6 +157,11 @@ func _ready() -> void:
 	make_fish_art()
 	make_people()
 	make_walkers()
+	town_art()
+	if "--sheet" in OS.get_cmdline_user_args():
+		export_sheet()
+		return
+	load_sheet()
 	make_audio()
 	var cl := CanvasLayer.new()
 	add_child(cl)
@@ -186,16 +198,16 @@ void fragment(){
 
 # ---------- save ----------
 func load_game() -> void:
-	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"aqua":[],"sens":1.0,"best":0,"vib":1}
+	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"aqua":[],"sens":1.0,"best":0,"vib":1,"eggs":[],"bread":0,"charm":0}
 	if FileAccess.file_exists("user://save.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 		if d is Dictionary:
 			for k in d:
 				if save.has(k) and (typeof(d[k]) == typeof(save[k]) or (d[k] is float and save[k] is int)):
 					save[k] = d[k]
-	for k in ["coins","level","progress","tank","fins","net","bag","lamp","dmg","rate","range","gun","dives","tut","best","vib"]:
+	for k in ["coins","level","progress","tank","fins","net","bag","lamp","dmg","rate","range","gun","dives","tut","best","vib","bread","charm"]:
 		save[k] = int(save[k])
-	for k in ["guns","log","keys","pad","aqua"]:
+	for k in ["guns","log","keys","pad","aqua","eggs"]:
 		save[k] = save[k].map(func(v): return int(v))
 
 func write_save() -> void:
@@ -265,6 +277,75 @@ func make_walkers() -> void:
 				if diver and d == "side":
 					for y in range(6, 10): rows[y] = ".tt" + rows[y].substr(3)
 				tex["w%d%s%d" % [i, d, f]] = sprite(rows, pal)
+
+func town_art() -> void:
+	var img: Image
+	for i in ROOFS.size():
+		if ROOFS[i] == "": continue
+		var roof := Color(ROOFS[i])
+		img = Image.create(84, 68, false, Image.FORMAT_RGBA8)
+		block(img, Rect2i(3, 36, 66, 31), Color("f0e8d0"))                  # front wall
+		block(img, Rect2i(70, 30, 12, 34), Color("b8ac90"))                 # side wall
+		for x in 12: img.fill_rect(Rect2i(70 + x, 64 - x/2, 1, 4 + x/2), Color(0,0,0,0))
+		block(img, Rect2i(1, 9, 70, 28), roof)                              # front slope
+		for y in range(13, 37, 5): img.fill_rect(Rect2i(1, y, 70, 1), roof.darkened(0.25))
+		for y in range(9, 37, 5):
+			for x in range(1 + (y % 10), 70, 10): img.fill_rect(Rect2i(x, y, 1, 4), roof.darkened(0.25))
+		for x in 12: block(img, Rect2i(71 + x, 9 - x/2, 1, 28), roof.darkened(0.35))  # side slope
+		for y in 9: img.fill_rect(Rect2i(1 + y, 9 - y, 70, 1), roof.lightened(0.18))  # top face
+		img.fill_rect(Rect2i(1, 36, 70, 2), INK)
+		img.fill_rect(Rect2i(3, 38, 66, 3), Color("c8bc9c"))
+		block(img, Rect2i(29, 49, 14, 18), Color("804828"))
+		img.fill_rect(Rect2i(38, 58, 2, 2), Color("f8d858"))
+		for x in [8, 50]:
+			block(img, Rect2i(x, 49, 13, 10), Color("90d0f8"))
+			img.fill_rect(Rect2i(x + 6, 49, 1, 10), INK)
+			img.fill_rect(Rect2i(x + 1, 50, 3, 2), Color.WHITE)
+		tex["house%d" % i] = ImageTexture.create_from_image(img)
+	tex.bush = sprite(["....gGGg....","..gGGLLGGg..",".gGLLGGGGGg.","gGGGGGGLLGGg","gGLGGrGGGGGg","gGGGGGGGGrGg",".gGGrGGGGGg.","..gggggggg.."], {"g":"286830","G":"389840","L":"70c858","r":"f06060"})
+	tex.tree = sprite(["......gggg......","....ggGGGGgg....","...gGGLLGGGGg...","..gGLLGGGGGGGg..",".gGGGGGGGLLGGGg.",".gGGLGGGGGGGGGg.","gGGGGGGGGGGGLGGg","gGGGGLGGGGGGGGGg",".gGGGGGGGGGGGGg.","..ggGGGGGGGGgg..","....gggggggg....",".......bb.......","......bbbb......"], {"g":"1c5028","G":"2c8038","L":"58b048","b":"704018"})
+	tex.duck = sprite(["...yy...","..yyKyoo","..yyyy..","yyyyyyy.","yyYYyyy.",".yyyyy.."], {"y":"ffd828","Y":"e0a010","o":"f07820","K":"101018"})
+	# diver holding the depth record board
+	img = Image.create(30, 30, false, Image.FORMAT_RGBA8)
+	block(img, Rect2i(1, 1, 27, 11), Color("c89050"))
+	img.fill_rect(Rect2i(3, 3, 23, 2), Color("e8b870"))
+	var man: Image = tex["w%ddown0" % CLOTHES.size()].get_image()
+	man.convert(Image.FORMAT_RGBA8)
+	img.blend_rect(man, Rect2i(0, 0, man.get_width(), man.get_height()), Vector2i(8, 14))
+	block(img, Rect2i(7, 12, 2, 7), Color("f0b48a"))
+	block(img, Rect2i(21, 12, 2, 7), Color("f0b48a"))
+	tex.board = ImageTexture.create_from_image(img)
+
+func export_sheet() -> void:
+	var sheet := Image.create(512, 512, false, Image.FORMAT_RGBA8)
+	var map := {}
+	var at := Vector2i(1, 1)
+	var row := 0
+	for name in tex:
+		var img: Image = tex[name].get_image()
+		img.convert(Image.FORMAT_RGBA8)
+		if at.x + img.get_width() > 511:
+			at = Vector2i(1, at.y + row + 1)
+			row = 0
+		sheet.blit_rect(img, Rect2i(0, 0, img.get_width(), img.get_height()), at)
+		map[name] = [at.x, at.y, img.get_width(), img.get_height()]
+		at.x += img.get_width() + 1
+		row = maxi(row, img.get_height())
+	DirAccess.make_dir_absolute("res://assets")
+	sheet.save_png("res://assets/sprites.png")
+	FileAccess.open("res://assets/sprites.json", FileAccess.WRITE).store_string(JSON.stringify(map))
+	get_tree().quit()
+
+# edit assets/sprites.png to reskin the game; the code art only fills gaps
+func load_sheet() -> void:
+	if not ResourceLoader.exists("res://assets/sprites.png") or not FileAccess.file_exists("res://assets/sprites.json"): return
+	var sheet: Texture2D = load("res://assets/sprites.png")
+	var map = JSON.parse_string(FileAccess.get_file_as_string("res://assets/sprites.json"))
+	for name in map:
+		var a := AtlasTexture.new()
+		a.atlas = sheet
+		a.region = Rect2(map[name][0], map[name][1], map[name][2], map[name][3])
+		tex[name] = a
 
 func block(img: Image, r: Rect2i, c: Color) -> void:
 	img.fill_rect(r.grow(1), INK)
@@ -435,7 +516,7 @@ func make_chunk() -> void:
 		for i in (8 if event == 3 else 3): spawn_school(top + randf_range(170 if top == 0 else 0, CHUNK))
 	if chunks.size() >= 2 and chunks.size() % 2 == 0: make_sight(img, top, chunks.size() / 2 - 1)
 	# a sealed hoard looks like any other crusted lump
-	if save.tut < 0 and (chunks.is_empty() or randf() < 0.7):
+	if save.tut < 0 and (chunks.is_empty() or randf() < 0.7 + save.charm):
 		var at := Vector2(randf_range(20, WW - 20), top + randf_range(150 if top == 0 else 20, CHUNK - 20))
 		items.append({"p":at, "k":roll_kind(clampf(at.y / depth, 0, 1)), "s":randi()%3, "memory":false, "chest":true, "hits":0})
 	chunks.append(ImageTexture.create_from_image(img))
@@ -551,9 +632,11 @@ func play(name: String) -> void:
 func set_music() -> void:
 	var want: String = {"dive":"dive","pause":"dive","sort":"shore","shop":"shore","summary":"shore","shore":"shore","intro":"shore","outro":"shore","log":"shore","aqua":"shore"}.get(state, "menu")
 	music.volume_db = linear_to_db(maxf(save.music, 0.0001))
+	music.stream_paused = state == "pause"
 	if music.stream != songs[want] or not music.playing:
 		music.stream = songs[want]
 		music.play()
+		music.stream_paused = state == "pause"
 
 # ---------- flow ----------
 func set_state(s: String) -> void:
@@ -601,15 +684,19 @@ func start_dive() -> void:
 	event = randi_range(1, 4) if save.tut < 0 and randf() < 0.3 else 0
 	bonus = 0
 	old_best = save.best
+	quest_done = false
+	searched.clear()
 	beat_best = false
 	make_world()
 	pos = Vector2(WW/2.0, 24)
 	vel = Vector2.ZERO
 	face = Vector2.DOWN
-	air = max_air()
+	air = max_air() + 20 * save.bread
 	haul.clear(); enemies.clear(); shots.clear(); rope.clear(); bubbles.clear()
 	overload = 0.0
 	spawn_cd = 4.0
+	save.bread = 0
+	save.charm = 0
 	set_state("dive")
 	say(EVENTS[event] if event > 0 else "SWIM DOWN AND CIRCLE THE FINDS WITH YOUR NET.")
 	if event == 4: enemies.append({"p":Vector2(items[-2].p), "k":3, "hp":30, "cool":0.0, "flash":0.0, "back":Vector2.ZERO, "guard":true})
@@ -737,24 +824,70 @@ func outro(next: String) -> void:
 	play(["bad","click","win"][mood])
 	set_state("outro")
 
-func interact() -> void:
+func near_spot() -> Variant:
 	for spot in SPOTS:
-		if hpos.distance_to(spot[0]) < 24:
-			play("click")
-			if spot[2] < 0: go_dive()
-			elif spot[2] == 3: set_state("aqua")
-			elif spot[2] == 4: set_state("log")
-			else:
-				shop_id = spot[2]
-				shop_line = GREET[shop_id].pick_random()
-				set_state("shop")
-			return
+		if hpos.distance_to(spot[0]) < (44 if spot[2] < 0 else 24): return spot
+	return null
+
+# index of an unfound egg or unsearched bush beside the diver
+func near_secret() -> Variant:
+	for i in EGGS.size():
+		if not i in save.eggs and hpos.distance_to(EGGS[i][0]) < 16: return ["egg", i]
+	for i in BUSHES.size():
+		if not i in searched and hpos.distance_to(BUSHES[i]) < 16: return ["bush", i]
+	return null
+
+func search(found: Array) -> void:
+	var got := 0
+	if found[0] == "egg":
+		save.eggs.append(found[1])
+		got = EGGS[found[1]][1]
+		say(EGGS[found[1]][2] + " +%d" % got)
+		play("win")
+		rumble(0.6, 0.6, 0.3)
+	else:
+		searched.append(found[1])
+		got = randi_range(5, 30) if randf() < 0.45 else 0
+		say("YOU FOUND %d COINS IN THE BUSH!" % got if got > 0 else "JUST LEAVES.")
+		play("coin" if got > 0 else "click")
+	save.coins += got
+	write_save()
+
+func interact() -> void:
+	var found = near_secret()
+	if found != null: return search(found)
+	var spot = near_spot()
+	if spot == null: return
+	play("click")
+	match spot[2]:
+		-1: go_dive()
+		3: set_state("aqua")
+		4: set_state("log")
+		5: buy_treat("bread", 40, "FISH BREAD! +20S AIR ON YOUR NEXT DIVE.")
+		6: buy_treat("charm", 60, "LUCKY CHARM! MORE SEALED HOARDS NEXT DIVE.")
+		_:
+			shop_id = spot[2]
+			shop_line = GREET[shop_id].pick_random()
+			set_state("shop")
+
+func buy_treat(key: String, price: int, words: String) -> void:
+	if save[key] > 0: return say("YOU ALREADY HAVE ONE.")
+	if save.coins < price:
+		play("bad")
+		return say("IT COSTS %d COINS." % price)
+	save.coins -= price
+	save[key] = 1
+	play("coin")
+	say(words)
+	write_save()
 
 func walkable(p: Vector2) -> bool:
 	if Rect2(220, 236, 40, 68).has_point(p): return true    # pier
-	if not Rect2(14, 44, 452, 200).has_point(p): return false
+	if not Rect2(12, 36, TOWN_W - 24, 210).has_point(p): return false
+	if Rect2(150, 224, 42, 14).has_point(p): return false   # fish stall
 	for spot in SPOTS:
-		if spot[2] >= 0 and Rect2(spot[0].x - 36, spot[0].y - 52, 72, 50).has_point(p): return false
+		# only the front of a house is solid, so you can walk behind it
+		if spot[2] != -1 and Rect2(spot[0].x - 36, spot[0].y - 22, 74, 20).has_point(p): return false
 	return true
 
 func facing(v: Vector2) -> String:
@@ -1004,6 +1137,19 @@ func find_loop(pts: Array) -> PackedVector2Array:
 			return PackedVector2Array(pts.slice(i+1, n))
 	return PackedVector2Array()
 
+func quest_need() -> int:
+	var n := 0
+	for k in wanted: n += wanted[k]
+	return n
+
+func caught_of(k: int) -> int:
+	return haul.filter(func(i): return i.has("fish") and i.fish == k).size()
+
+func quest_have() -> int:
+	var n := 0
+	for k in wanted: n += mini(caught_of(k), wanted[k])
+	return n
+
 func catch_in(loop: PackedVector2Array) -> void:
 	var got: Array = items.filter(func(i): return Geometry2D.is_point_in_polygon(i.p, loop))
 	var netted: Array = fish.filter(func(f):
@@ -1032,6 +1178,11 @@ func catch_in(loop: PackedVector2Array) -> void:
 		haul.append(i)
 		if i.memory: say("A GLOWING MEMORY! BRING IT UP.")
 	play("net")
+	if not quest_done and not wanted.is_empty() and quest_have() >= quest_need():
+		quest_done = true
+		say("DAILY LIMIT COMPLETE! SWIM UP TO GET PAID.")
+		play("win")
+		rumble(0.8, 0.8, 0.4)
 	if load_weight() > capacity():
 		overload = 1.6
 		play("bad")
@@ -1158,7 +1309,7 @@ func put(name: String, x: float, y: float, cx: float, flip := 1.0) -> void:
 	draw_set_transform(Vector2(-cx, 0))
 
 func hub_cam() -> Vector2:
-	return Vector2(clampf(hpos.x - W/2.0, 0, 480 - W), clampf(hpos.y - H/2.0, 0, 320 - H)).round()
+	return Vector2(clampf(hpos.x - W/2.0, 0, TOWN_W - W), clampf(hpos.y - H/2.0, 0, 320 - H)).round()
 
 func walker(c: int, p: Vector2, d: String, moving: bool) -> void:
 	var f := int(t * 6) % 2 if moving else 0
@@ -1171,96 +1322,96 @@ func walker(c: int, p: Vector2, d: String, moving: bool) -> void:
 
 var draw_cam := Vector2.ZERO
 
-func draw_town(cam_at: Vector2) -> void:
+func draw_ground(cam_at: Vector2) -> void:
 	draw_cam = cam_at
 	draw_set_transform(-cam_at)
 	for y in range(0, 256, 16):
-		for x in range(0, 480, 16):
+		for x in range(0, TOWN_W, 16):
 			draw_rect(Rect2(x, y, 16, 16), Color("78c850") if (x/16 + y/16) % 2 == 0 else Color("70c048"))
 			if (x*7 + y*13) % 112 == 0:
 				for k in [Vector2(3,9),Vector2(6,6),Vector2(9,9)]: draw_rect(Rect2(Vector2(x,y)+k, Vector2(2,3)), Color("388830"))
-	# paths
-	for path in [Rect2(64,100,352,22), Rect2(228,100,24,150), Rect2(80,200,320,22)]:
-		draw_rect(path.grow(1), Color("b89858"))
-		draw_rect(path, Color("e8d090"))
-	# sand, sea, pier
-	draw_rect(Rect2(0,246,480,10), Color("f0e0a0"))
-	draw_rect(Rect2(0,256,480,64), Color("3888c8"))
-	for i in 40:
-		var wp := Vector2(fmod(i*97.0 + t*6, 480), 262 + (i*29) % 54)
+	# paths: every border first, then every fill, so crossings join up
+	var paths := [Rect2(64,100,512,22), Rect2(228,100,24,146), Rect2(80,200,480,22), Rect2(388,100,22,122)]
+	for p in paths: draw_rect(p.grow(2), Color("b89858"))
+	var joins := [Vector2(240,111), Vector2(240,211), Vector2(399,111), Vector2(399,211)]
+	for j in joins: draw_circle(j, 21, Color("b89858"))
+	for p in paths: draw_rect(p, Color("e8d090"))
+	for j in joins:
+		draw_circle(j, 19, Color("e8d090"))
+		for i in 8: draw_rect(Rect2(j + Vector2.from_angle(i*TAU/8) * 12 - Vector2(2,1), Vector2(5,3)), Color("d0b878"))
+		draw_rect(Rect2(j - Vector2(3,3), Vector2(6,6)), Color("d0b878"))
+	draw_rect(Rect2(0,246,TOWN_W,10), Color("f0e0a0"))
+	draw_rect(Rect2(0,256,TOWN_W,64), Color("3888c8"))
+	for i in 55:
+		var wp := Vector2(fmod(i*97.0 + t*6, TOWN_W), 262 + (i*29) % 54)
 		draw_rect(Rect2(wp, Vector2(8,1)), Color("a8d8f8"))
 	draw_rect(Rect2(216,238,48,70), INK)
 	for y in range(240, 306, 8): draw_rect(Rect2(218, y, 44, 7), Color("b8804a"))
-	# trees round the edge
-	for i in 30:
-		var tp := Vector2(8 + i*16, 30) if i < 30 else Vector2.ZERO
-		tree(tp)
-	for i in 6:
-		tree(Vector2(8, 60 + i*34))
-		tree(Vector2(472, 60 + i*34))
-	# flower beds
 	for i in 24:
-		var fp := Vector2(130 + (i%6)*9, 145 + (i/6)*9) if i < 12 else Vector2(300 + (i%6)*9, 145 + ((i-12)/6)*9)
+		var fp := Vector2(130 + (i%6)*9, 160 + (i/6)*9) if i < 12 else Vector2(300 + (i%6)*9, 140 + ((i-12)/6)*9)
 		draw_rect(Rect2(fp, Vector2(4,4)), Color("f85858") if i % 2 == 0 else Color("f8e858"))
 		draw_rect(Rect2(fp + Vector2(1,1), Vector2(2,2)), Color.WHITE)
-	for i in 5:
-		var spot = SPOTS[i]
-		var door: Vector2 = spot[0]
-		var roof := Color(["58a058","4878c0","d05048","40a0b0","9068b0"][i])
-		var o := door + Vector2(-34, -54)
-		draw_rect(Rect2(o + Vector2(-3,-1), Vector2(74, 32)), INK)
-		for j in 6: draw_rect(Rect2(o + Vector2(-2, j*5), Vector2(72, 5)), roof if j % 2 == 0 else roof.darkened(0.18))
-		draw_rect(Rect2(o + Vector2(0,30), Vector2(68, 24)), INK)
-		draw_rect(Rect2(o + Vector2(1,30), Vector2(66, 23)), Color("f0e8d0"))
-		draw_rect(Rect2(door + Vector2(-7,-17), Vector2(14, 16)), Color("804828"))
-		draw_rect(Rect2(door + Vector2(2,-9), Vector2(2, 2)), Color("f8d858"))
-		for wx in [-27, 15]:
-			draw_rect(Rect2(door + Vector2(wx,-18), Vector2(12, 10)), INK)
-			draw_rect(Rect2(door + Vector2(wx+1,-17), Vector2(10, 8)), Color("90d0f8"))
-		draw_rect(Rect2(door + Vector2(-26,-38), Vector2(52, 11)), INK)
-		draw_rect(Rect2(door + Vector2(-8,1), Vector2(16, 3)), Color("b89858"))
-	# market stall at the end of the pier
-	for j in 5: draw_rect(Rect2(264 + j*8, 268, 8, 12), Color("d8502c") if j % 2 == 0 else Color("eeeeee"))
-	draw_rect(Rect2(263,280,42,14), INK)
-	draw_rect(Rect2(264,281,40,12), Color("9a5c34"))
-	for k in 3:
-		var ft: Texture2D = tex["f%d" % k]
-		draw_texture(ft, Vector2(265 + k*13, 282))
 
-func tree(p: Vector2) -> void:
-	draw_rect(Rect2(p + Vector2(-2,2), Vector2(4,8)), Color("704018"))
-	draw_circle(p, 9, INK)
-	draw_circle(p, 8, Color("287838"))
-	draw_circle(p + Vector2(-2,-2), 4, Color("48a048"))
+func image_at(name: String, base: Vector2, alpha := 1.0) -> void:
+	var tx: Texture2D = tex[name]
+	draw_texture(tx, (base - Vector2(tx.get_width()/2.0, tx.get_height())).round(), Color(1,1,1,alpha))
+
+# everything with height is drawn back to front, so things can hide behind other things
+func draw_town(cam_at: Vector2, people: Array) -> void:
+	draw_ground(cam_at)
+	var list: Array = []
+	for spot in SPOTS:
+		if spot[2] != -1:
+			var door: Vector2 = spot[0]
+			var behind := state == "shore" and Rect2(door.x - 38, door.y - 68, 82, 46).has_point(hpos)
+			list.append([door.y, "house%d" % ROOFS.find(ROOFS[SPOTS.find(spot)]), door + Vector2(6, 0), 0.55 if behind else 1.0])
+	for i in BUSHES.size(): list.append([BUSHES[i].y + 4, "bush", BUSHES[i] + Vector2(0, 6), 1.0])
+	for i in TOWN_W / 16: list.append([34.0, "tree", Vector2(8 + i*16, 36 + (i % 2) * 3), 1.0])
+	for i in 6:
+		for x in [6, TOWN_W - 6]: list.append([70.0 + i*34, "tree", Vector2(x, 70 + i*34), 1.0])
+	for i in EGGS.size():
+		if not i in save.eggs: list.append([EGGS[i][0].y, "egg", EGGS[i][0], 1.0])
+	list.append([236.0, "stall", Vector2(170, 236), 1.0])
+	for p in people: list.append([p[1].y, "who", p, 1.0])
+	list.sort_custom(func(a, b): return a[0] < b[0])
+	for o in list:
+		match o[1]:
+			"who": walker(o[2][0], o[2][1], o[2][2], o[2][3])
+			"egg": if fmod(t + o[2].x, 1.6) < 0.25: draw_rect(Rect2(o[2] - Vector2(1,1), Vector2(3,3)), Color.WHITE)
+			"stall":
+				for x in [-20, 19]: draw_rect(Rect2(o[2] + Vector2(x, -30), Vector2(2, 30)), INK)
+				for j in 5: draw_rect(Rect2(o[2] + Vector2(-20 + j*8, -34), Vector2(8, 10)), Color("d8502c") if j % 2 == 0 else Color("eeeeee"))
+				draw_rect(Rect2(o[2] + Vector2(-21,-12), Vector2(42,13)), INK)
+				draw_rect(Rect2(o[2] + Vector2(-20,-11), Vector2(40,11)), Color("9a5c34"))
+				for k in 3: draw_texture(tex["f%d" % k], o[2] + Vector2(-19 + k*13, -16))
+			_: image_at(o[1], o[2], o[3])
 
 func draw_scene() -> void:
-	var at := Vector2(80, 140)
-	draw_town(at)
-	draw_rect(Rect2(222, 286, 12, 7), Color("704018"))
+	var at := Vector2(40, 100)
 	var walk := minf(1.0, scene_t / 1.6)
+	var sit := Vector2(204, 232)
+	var people: Array = []
 	if state == "intro":
-		walker(6, Vector2(228, 290), "down", false)
-		var p := Vector2(244, 214).lerp(Vector2(244, 276), walk)
-		walker(buyer, p, "down", walk < 1.0)
-		return
-	walker(6, Vector2(228, 290), "right", false)
-	var p := Vector2(246, 286)
-	var leaving := mood < 2 and scene_t > 3
-	if mood == 2: p.y -= absf(sin(scene_t*8))*14
-	elif mood == 0 and not leaving: p.x += sin(scene_t*30)*2
-	if leaving: p.y -= (scene_t-3)*40
-	walker(buyer, p, "up" if leaving else "left", leaving)
+		var p := Vector2(228, 160).lerp(Vector2(226, 226), walk)
+		people = [[6, sit, "right", false], [buyer, p, "down", walk < 1.0]]
+	else:
+		var p := Vector2(228, 232)
+		var leaving := mood < 2 and scene_t > 3
+		if mood == 2: p.y -= absf(sin(scene_t*8))*14
+		elif mood == 0 and not leaving: p.x += sin(scene_t*30)*2
+		if leaving: p.y -= (scene_t-3)*40
+		people = [[6, sit, "right", false], [buyer, p, "up" if leaving else "left", leaving]]
+	draw_town(at, people)
 	if mood == 2:
-		for i in 6: draw_rect(Rect2(246 + sin(scene_t*3+i)*22, 250 + fmod(i*13 - scene_t*20, 30), 2, 2), Color("ffd850"))
+		for i in 6: draw_rect(Rect2(228 + sin(scene_t*3+i)*22, 196 + fmod(i*13 - scene_t*20, 30), 2, 2), Color("ffd850"))
 
 func _draw() -> void:
 	if state == "shore":
-		draw_town(hub_cam())
 		var people: Array = walkers.map(func(w): return [w.c, w.p, w.d, w.v != Vector2.ZERO])
 		people.append([6, hpos, hdir, hstep > 0])
-		for i in 3: people.append([i, SPOTS[i][0] + Vector2(24, 4), "down", false])
-		people.sort_custom(func(a, b): return a[1].y < b[1].y)
-		for p in people: walker(p[0], p[1], p[2], p[3])
+		for spot in SPOTS:
+			if spot[2] in [0,1,2]: people.append([spot[2], spot[0] + Vector2(24, 6), "down", false])
+		draw_town(hub_cam(), people)
 		draw_set_transform(Vector2.ZERO)
 		return
 	if state in ["intro","outro"]:
@@ -1305,8 +1456,6 @@ func _draw() -> void:
 	draw_set_transform(-c)
 	if event == 1:
 		for i in 40: draw_rect(Rect2(fmod(i*73.0, WW), fmod(i*131.0 + t*12, maxf(depth, pos.y + 100)), 2, 2), Color("ffd850"))
-	if old_best > 20:
-		for x in range(0, WW, 14): draw_rect(Rect2(x, old_best * 8, 8, 1), Color(1, 0.85, 0.3, 0.6))
 	for b in bubbles: draw_rect(Rect2(b, Vector2(2,2)), Color(0.8,0.95,1,0.6))
 	var frac := float(load_weight()) / capacity()
 	var rc := Color("e8d090") if frac < 0.6 else (Color("ffb020") if frac < 0.85 else Color("ff4040"))
@@ -1466,16 +1615,23 @@ func draw_screen() -> void:
 		"shore":
 			var at := hub_cam()
 			for spot in SPOTS:
-				var sp: Vector2 = spot[0] - at + Vector2(0, -35 if spot[2] >= 0 else -34)
+				if spot[2] == -1: continue
+				var sp: Vector2 = spot[0] - at + Vector2(0, -44)
 				if Rect2(20, 26, 280, 150).has_point(sp): text(spot[1], sp.x, sp.y, Color("ffe060"), 1, true)
 			text(title(save.level), 4, 4, Color("ffd850"), 2)
 			text("COINS %d   GOAL %d/%d" % [save.coins, save.progress, target()], 4, 17)
 			btn(Rect2(276,4,40,13), "MENU", func(): set_state("menu"))
 			for w in walkers:
 				if w.p.distance_to(hpos) < 26: bubble(VILLAGERS[w.line], w.p.x - at.x)
-			for spot in SPOTS:
-				if hpos.distance_to(spot[0]) < 24:
-					btn(Rect2(110,142,100,16), "DIVE" if spot[2] < 0 else "ENTER " + spot[1], interact)
+			var secret = near_secret()
+			var spot = near_spot()
+			if secret != null: btn(Rect2(110,142,100,16), "SEARCH", interact)
+			elif spot != null:
+				var words: String = {-1: "PRESS X TO DIVE" if last_input != "touch" else "DIVE", 5: "FISH BREAD $40", 6: "LUCKY CHARM $60"}.get(spot[2], "ENTER " + spot[1])
+				btn(Rect2(100,142,120,16), words, interact)
+			if msg_t > 0:
+				panel(Rect2(20,30,280,13), Color("1a2038"))
+				text(msg, 160, 34, Color("ffe060"), 1, true)
 			if last_input == "touch": text("DRAG TO WALK", 160, 168, Color.WHITE, 1, true)
 			else: text("WALK: WASD OR STICK    ENTER: SPACE OR A", 160, 168, Color.WHITE, 1, true)
 		"intro":
@@ -1596,6 +1752,10 @@ func draw_screen() -> void:
 			text("%dM" % int(pos.y/8), 290, 4)
 			var ly := 24
 			var counts := {}
+			if not wanted.is_empty():
+				var full := quest_have() >= quest_need()
+				text("DAILY LIMIT COMPLETE!" if full else "DAILY %d/%d" % [quest_have(), quest_need()], 200, 4, Color("80f080") if full else Color.WHITE, 1, true)
+			text("GOAL %d/%d" % [save.progress, target()], 200, 12, Color("a8c0e0"), 1, true)
 			for i in haul:
 				if i.has("fish"): counts[i.fish] = counts.get(i.fish, 0) + 1
 			for k in wanted:
@@ -1606,7 +1766,10 @@ func draw_screen() -> void:
 				for i in 9:
 					var off := Vector2(sin(i*2.3 + t*0.7)*80, cos(i*3.1 + t)*45)
 					hud.draw_rect(Rect2(gp + off.round(), Vector2(2,2)), Color(g.c, 0.5 + 0.4*sin(t*4+i)))
-			if old_best > 20 and absf(old_best*8 - pos.y) < 100: text("YOUR BEST: %dM" % old_best, 270, old_best*8 - cam().y - 7, Color("ffd850"), 1, true)
+			if old_best > 20:
+				var bp: Vector2 = Vector2(WW/2.0 + 85, old_best * 8 - 16 + sin(t*2)*3) - cam()
+				hud.draw_texture(tex.board, (bp - Vector2(15, 5)).round())
+				if Rect2(-20, 0, 360, 180).has_point(bp): text("BEST %dM" % old_best, bp.x, bp.y, INK, 1, true)
 			for p in pockets:
 				var sp: Vector2 = (p - cam()).round()
 				for i in 3: hud.draw_arc(sp + Vector2(sin(t*3+i*2)*4, -fmod(t*9+i*7, 20)+8), 2.5, 0, TAU, 8, Color(0.75,0.97,1,0.7), 1)
@@ -1618,7 +1781,7 @@ func draw_screen() -> void:
 				var tip := pos - cam() + Vector2.from_angle(a) * 46
 				hud.draw_colored_polygon(PackedVector2Array([tip + Vector2.from_angle(a)*7, tip + Vector2.from_angle(a+2.4)*5, tip + Vector2.from_angle(a-2.4)*5]), Color("ffe060"))
 			for f in fish:
-				if wanted.has(f.k) and f.p.distance_to(pos) < 100:
+				if wanted.has(f.k) and counts.get(f.k, 0) < wanted[f.k] and f.p.distance_to(pos) < 100:
 					hud.draw_circle((f.p - cam()).round(), 9, Color(1,0.95,0.55,0.22 + 0.1*sin(t*6)))
 					var ft: Texture2D = tex["f%d" % f.k]
 					hud.draw_texture(ft, (f.p - cam() - ft.get_size()/2).round(), Color(1,1,0.7))
@@ -1730,7 +1893,7 @@ func _input(ev: InputEvent) -> void:
 			if k == save.keys[5]: cut()
 			elif k == KEY_T: tut_set(-1)
 		elif state == "shore":
-			if k in [KEY_SPACE, KEY_ENTER, KEY_E]: interact()
+			if k in [KEY_SPACE, KEY_ENTER, KEY_E] or (k == KEY_X and near_spot() != null): interact()
 		elif state == "sort" and k in [KEY_Q, KEY_W, KEY_UP]: nav(Vector2.UP)
 		elif state == "sort" and k in [KEY_E, KEY_S, KEY_DOWN]: nav(Vector2.DOWN)
 		elif state == "sort" and k == KEY_R: rinse()
@@ -1748,7 +1911,7 @@ func _input(ev: InputEvent) -> void:
 			if b == save.pad[5]: cut()
 			elif b == JOY_BUTTON_BACK: tut_set(-1)
 		elif state == "shore":
-			if b == JOY_BUTTON_A: interact()
+			if b == JOY_BUTTON_A or (b == JOY_BUTTON_X and near_spot() != null): interact()
 			elif b == JOY_BUTTON_B: back()
 		elif b == JOY_BUTTON_A: accept()
 		elif b == JOY_BUTTON_B: back()
@@ -1838,8 +2001,12 @@ func self_test() -> void:
 	start_dive(); air = 0.01; dive_step(0.05)
 	ok = ok and state == "outro" and mood == 0
 	set_state("shore"); hpos = SPOTS[2][0]; interact()
-	ok = ok and walkable(Vector2(240,284)) and walkable(Vector2(240,120)) and not walkable(Vector2(80,80)) and not walkable(Vector2(100,290))
+	ok = ok and walkable(Vector2(240,284)) and walkable(Vector2(240,120)) and walkable(Vector2(80,60)) and not walkable(Vector2(80,90)) and not walkable(Vector2(100,290))
 	ok = ok and state == "shop" and shop_id == 0
+	save.eggs = []; save.coins = 0; hpos = EGGS[0][0]; set_state("shore"); interact(); interact()
+	ok = ok and save.coins == 150 and save.eggs == [0]
+	set_state("pause"); ok = ok and music.stream_paused
+	set_state("shore"); ok = ok and not music.stream_paused
 	# endless sea, air pockets, calm fish, one stick push is one menu step
 	start_dive(); pos.y = 3000; air = 20; dive_step(0.05)
 	for i in 8: dive_step(0.05)
@@ -1871,11 +2038,11 @@ func self_test() -> void:
 func screenshots() -> void:
 	save.seen = true
 	save.tut = -1
-	for s in ["sort","options","dive"]:
+	for s in ["shore","intro","dive"]:
 		if s == "aqua": save.aqua = [0,1,2,3,4,6,7]
 		if s == "shore":
 			save.tut = -1
-			hpos = Vector2(240, 120)
+			hpos = Vector2(240, 130)
 		if s == "intro":
 			make_list()
 			page = 1
