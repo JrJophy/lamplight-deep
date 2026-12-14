@@ -1158,6 +1158,7 @@ func friend_screen() -> void:
 		for r in [[1,0,2,1],[5,0,2,1],[0,1,8,2],[1,3,6,1],[2,4,4,1],[3,5,2,1]]:
 			hud.draw_rect(Rect2(at + Vector2(r[0], r[1]), Vector2(r[2], r[3])), Color("e85068") if i < hearts(id) else Color("505878"))
 	para(friend_says, 192, 40, 34)
+	voice(friend_says, 280.0 + friend * 70.0)
 	var c := chapter(id)
 	if c.is_empty():
 		text("THEIR STORY IS COMPLETE.", 160, 86, Color("ffd850"), 1, true)
@@ -2048,6 +2049,7 @@ func arrow_head(tip: Vector2, a: float, size: float) -> void:
 	hud.draw_polyline(shape, INK, 1)
 
 func nia_box(words: String, y := 124) -> void:
+	voice(words, 620.0)   # Nia has a bright voice
 	panel(Rect2(8, y, 304, 46), Color("1a2038"))
 	hud.draw_texture_rect_region(npc_frame(300, "talk", "down", int(t * 5) % 4), Rect2(8, y + 2, 48, 44), Rect2(4, 2, 24, 22))
 	text("NIA", 52, y + 5, Color("80e8a0"))
@@ -2452,6 +2454,10 @@ func farm_test() -> void:
 		if SPOTS[i][2] != 12: continue
 		set_state("shore"); enter(i); ok = ok and at_shop(12) and displays().any(func(d): return d[0].begins_with("SPRINKLER"))
 	hpos = plot_rect(0).get_center(); set_state("shore"); await get_tree().process_frame
+	# a line speaks once when it appears, and again when it changes
+	said = ""; var heard := lines_spoken
+	voice("HELLO THERE", 400.0); voice("HELLO THERE", 400.0); ok = ok and lines_spoken == heard + 1
+	voice("GOODBYE", 400.0); ok = ok and lines_spoken == heard + 2 and babble("HELLO THERE", 400.0).data.size() > 1000
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 

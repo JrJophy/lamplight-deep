@@ -831,6 +831,38 @@ func make_audio() -> void:
 		add_child(p)
 		sfx.append(p)
 
+# ---------- 8-bit talking ----------
+var mouth: AudioStreamPlayer
+var said := ""
+var said_frame := -10
+var lines_spoken := 0
+
+# one short blip for every other letter, each voice at its own pitch
+func babble(words: String, pitch: float) -> AudioStreamWAV:
+	var letters := words.replace(" ", "").left(48)
+	var count := maxi(1, letters.length() / 2)
+	var buf := PackedFloat32Array()
+	buf.resize(int(count * 0.065 * 16000) + 800)
+	for i in count:
+		var code := letters.unicode_at(mini(i * 2, letters.length() - 1)) if letters != "" else 65
+		tone(buf, i * 0.065, 0.045, pitch * (1.0 + (code % 6) * 0.07), 0.16, 1)
+	return wav(buf)
+
+# call every frame a line is on screen; it speaks once, when the line appears
+func voice(words: String, pitch: float) -> void:
+	var now := Engine.get_process_frames()
+	var fresh := words != said or now - said_frame > 3
+	said = words
+	said_frame = now
+	if not fresh or words == "": return
+	lines_spoken += 1
+	if mouth == null:
+		mouth = AudioStreamPlayer.new()
+		add_child(mouth)
+	mouth.stream = babble(words, pitch)
+	mouth.volume_db = linear_to_db(maxf(save.sfx, 0.0001))
+	mouth.play()
+
 func play(name: String) -> void:
 	for p in sfx:
 		if not p.playing:
@@ -2150,6 +2182,7 @@ func pad_name(b: int) -> String:
 	return n.get(b, "B%d" % b)
 
 func bubble(s: String, x: float) -> void:
+	voice(s, 330.0 + (s.length() % 7) * 45.0)
 	var left := clampf(x - 70, 4, W - 144)
 	panel(Rect2(left, 40, 140, 28), Color("1a2038"))
 	para(s, left + 70, 47, 32)
@@ -2190,6 +2223,7 @@ func draw_screen() -> void:
 			panel(Rect2(40,40,240,90))
 			text("A MEMORY" if save.dives > 0 else "THE DROWNED TOWN", 160, 50, Color("ffd850"), 1, true)
 			para(story, 160, 66, 52)
+			voice(story, 300.0)
 			btn(Rect2(130,112,60,13), "NEXT", func():
 				if story_next == "outro": outro(after_memory)
 				else: set_state(story_next))
@@ -2299,6 +2333,7 @@ func draw_screen() -> void:
 				panel(Rect2(30,12,260,52))
 				text(who, 160, 17, Color("ffd850"), 1, true)
 				para("MORNING, DIVER! GOT A MOMENT? I NEED FISH TODAY." if page == 0 else "BRING ME %s. ALL OF IT PAYS %d. THEY WILL GLOW FOR YOU." % [list_text(), daily_pay()], 160, 28, 58)
+				voice("ASK%d %d" % [buyer, page], 300.0 + buyer * 55.0)
 				btn(Rect2(130,68,60,13), "NEXT" if page == 0 else "DIVE!", func():
 					if page == 0: page = 1
 					else: start_dive())
@@ -2306,6 +2341,7 @@ func draw_screen() -> void:
 			panel(Rect2(30,12,260,52))
 			text(BUYERS[buyer], 160, 17, Color("ffd850"), 1, true)
 			para(["WHAT IS THIS?! #$*@&! YOU CALL THAT FISHING? *#@$!","OKAY. HALF IS HALF. BYE.","YES YES YES! EVERY SINGLE ONE! HAPPY HAPPY HAPPY!"][mood], 160, 28, 58)
+			voice(["WHAT IS THIS YOU CALL THAT FISHING", "OKAY HALF IS HALF BYE", "YES YES YES EVERY SINGLE ONE HAPPY HAPPY"][mood], 300.0 + buyer * 55.0)
 			text("YOU EARNED %d" % pay, 160, 54, Color("ffe060"), 1, true)
 			btn(Rect2(130,68,60,13), "OK", func():
 				set_state(after_outro))
@@ -2315,6 +2351,7 @@ func draw_screen() -> void:
 			hud.draw_texture_rect(tex["man%d" % shop_id], Rect2(16,18,28,32), false)
 			panel(Rect2(52,20,254,28), Color("1a2038"))
 			para(shop_line, 179, 27, 58)
+			voice(shop_line, 240.0 + shop_id * 60.0)
 			var row := 0
 			for i in UPS.size():
 				if not UPS[i][0] in [["dmg","rate","range"],["net","bag"],["tank","fins","lamp"]][shop_id]: continue
