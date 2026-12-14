@@ -43,7 +43,8 @@ const DAY_SECONDS := 240.0
 const TREATS := {5:[["bread","FISH BREAD",40,"+20S AIR"],["soup","SEAWEED SOUP",50,"SWIM FASTER"],["cake","HONEY CAKE",50,"NET HOLDS +6"]],
 	6:[["charm","LUCKY CHARM",60,"MORE HOARDS"],["oil","LAMP OIL",45,"LONGER LAMP"]]}
 const DECOR := [["RUG",80],["POT PLANT",60],["PAINTING",150],["FLOOR LAMP",120],["BIG BED",250],["FISH TANK",300],["GOLD TROPHY",500]]
-const ROOFS := ["58a058","4878c0","d05048","40a0b0","9068b0","","d89040","c060a0","b04030","d8a838","d87890","6890a8","808890","a07850"]
+const ROOFS := ["c05830","3c6894","a83c34","2f8088","74508c","","d07830","8c4470","a84030","c89030","b85870","4c7090","6c7080","8c6040"]
+const LAMPS := [Vector2(160,99), Vector2(320,99), Vector2(480,99), Vector2(640,99), Vector2(780,99), Vector2(900,99), Vector2(160,199), Vector2(315,199), Vector2(465,199), Vector2(625,199), Vector2(780,199), Vector2(205,244), Vector2(276,244)]
 const BUSHES := [Vector2(34,128),Vector2(150,62),Vector2(175,140),Vector2(320,70),Vector2(316,168),Vector2(470,140),Vector2(490,66),Vector2(612,130),Vector2(605,225),Vector2(40,230),Vector2(160,230),Vector2(322,232),Vector2(462,226),Vector2(180,70)]
 # one-time secrets: position, coins, words
 const EGGS := [[Vector2(400,52),150,"BEHIND THE GUN SHOP: A GOLDEN DUCK!"],[Vector2(24,244),100,"A MESSAGE IN A BOTTLE, WITH COINS!"],[Vector2(620,52),200,"THE MAYOR'S HIDDEN PURSE!"],[Vector2(96,152),80,"A LOOSE STONE... SOMEBODY'S SAVINGS."]]
@@ -172,6 +173,7 @@ func _ready() -> void:
 		export_sheet()
 		return
 	load_sheet()
+	make_ground()
 	make_audio()
 	var cl := CanvasLayer.new()
 	add_child(cl)
@@ -208,7 +210,7 @@ void fragment(){
 
 # ---------- save ----------
 func load_game() -> void:
-	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"aqua":[],"sens":1.0,"best":0,"vib":1,"eggs":[],"bread":0,"charm":0,"soup":0,"cake":0,"oil":0,"rested":0,"decor":[],"clock":0.35}
+	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"aqua":[],"sens":1.0,"best":0,"vib":1,"eggs":[],"bread":0,"charm":0,"soup":0,"cake":0,"oil":0,"rested":0,"decor":[],"clock":0.72}
 	if FileAccess.file_exists("user://save.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 		if d is Dictionary:
@@ -269,85 +271,238 @@ func make_people() -> void:
 	for i in 5:
 		walkers.append({"p":Vector2(140 + i*55, [130,150,225][i%3]), "v":Vector2.ZERO, "c":(i+1)%6, "line":i, "d":"down", "wait":randf()*2})
 
+# chibi townsfolk, 16x22: outlined, two-tone shading, messy hair, coats
 func make_walkers() -> void:
-	var down := ["....hhhh....","..hhhhhhhh..",".hhhhhhhhhh.",".hhsssssshh.",".hsEssssEsh.","..ssssssss..",".cccccccccc.","sccccccccccs","sccccccccccs",".cccccccccc.","..pppppppp.."]
-	var up := ["....hhhh....","..hhhhhhhh..",".hhhhhhhhhh.",".hhhhhhhhhh.",".hhhhhhhhhh.","..hhhhhhhh..",".cccccccccc.","sccccccccccs","sccccccccccs",".cccccccccc.","..pppppppp.."]
-	var side := ["....hhhh....","...hhhhhhh..","..hhhhhhhhh.","..hhhhsssss.","..hhhssssEs.","...hsssssss.","...cccccc...","..cccsccc...","..cccsccc...","...cccccc...","...pppppp..."]
-	var feet := [["..bb....bb..","..bb....bb.."],["..bb....bb..","..bb........"]]
-	var sidefeet := [["....bbbb....","....bbbb...."],["..bbb..bbb..","..bb....bb.."]]
+	var down := ["......h.h.......","....hhHHhhh.....","...hHHHHHHhh....","..hhHHhhhhhhh...","..hhhhhhhhhhh...","..hhshsshshhh...","..hsssssssssh...","..hsEwsssEwsh...","...sEEsssEEs....","...ssssmmsss....",".....aCCCa......","...cCaCCCaCc....","..cCCcaCacCCc...","..cCccCyCccCc...","..sCccCCCccCs...","..ssccCyCccss...","....cccccccc....","....pPP..PPp...."]
+	var up := ["......h.h.......","....hhHHhhh.....","...hHHHHHHhh....","..hhHHHHhhhhh...","..hhHHhhhhhhh...","..hhhhhhhhhhh...","..hhhhhhhhhhh...","..hhhhhhhhhhh...","...hhhhhhhhh....","....hhhhhhh.....",".....aaaaa......","...cCCCCCCCc....","..cCCCCcCCCCc...","..cCcCCcCCcCc...","..sCcCCcCCcCs...","..sscCCcCCcss...","....cccccccc....","....pPP..PPp...."]
+	var side := [".......h.h......",".....hhHHhh.....","....hHHHHHHh....","...hhHHhhhhhh...","...hhhhhhhhhh...","...hhhhhhshsh...","...hhhhssssss...","...hhhsssEws....","....hhsssEEs....","......ssssm.....","......aCCa......",".....cCCCCc.....",".....cCccCCc....",".....cCscCCc....",".....cCscCCc....",".....ccsccc.....",".....cccccc.....","......pPPp......"]
+	var feet := [["....pp....pp....","....bb....bb....","...bbb....bbb..."],["....pp....pp....","....bb....bbb...","...bbb.........."]]
+	var sidefeet := [["......pppp......","......bbbb......","......bbbbb....."],[".....pp..pp.....",".....bb..bb.....","....bbb..bbb...."]]
+	var hair := ["6a3a20","c8c8d8","2a2438","d8a038","a83828","584078"]
+	var coat := ["a83848","3a7a50","6a4a9a","c89030","35689a","8a5030"]
 	for i in CLOTHES.size() + 1:
 		var diver := i == CLOTHES.size()
-		var pal := {"h":"c8862c" if diver else ["5a3a22","c8c0b0","2a2030","b8702a"][i%4],"s":"f0b48a","E":"20202a","c":"d8702c" if diver else CLOTHES[i],"p":"2c5a86" if diver else "3a4460","b":"30c0b0" if diver else "4a2a1a","t":"c8d0e0"}
+		var h := Color("d8882a" if diver else hair[i % 6])
+		var c := Color("d86828" if diver else coat[i % 6])
+		var p := Color("2c5a86" if diver else "34384e")
+		var pal := {"h":h.darkened(0.3).to_html(false),"H":h.to_html(false),"s":"f4bc94","m":"b86058","E":"223a6a","w":"ffffff","C":c.to_html(false),"c":c.darkened(0.3).to_html(false),"a":"e8e0d0" if not diver else "c8d0e0","y":"f0c848","P":p.to_html(false),"p":p.darkened(0.3).to_html(false),"b":"30c0b0" if diver else "4a2a1c","t":"c8d0e0"}
 		for d in ["down","up","side"]:
-			for f in 2:
+			for f in 4:
 				var rows: Array = {"down":down,"up":up,"side":side}[d].duplicate()
-				rows.append_array((sidefeet if d == "side" else feet)[f])
+				rows.append_array((sidefeet if d == "side" else feet)[f if f < 2 else 0])
 				if diver and d == "up":
-					for y in range(6, 10): rows[y] = rows[y].substr(0, 4) + "tttt" + rows[y].substr(8)
+					for y in range(11, 16): rows[y] = rows[y].substr(0, 5) + "tttt" + rows[y].substr(9)
 				if diver and d == "side":
-					for y in range(6, 10): rows[y] = ".tt" + rows[y].substr(3)
-				tex["w%d%s%d" % [i, d, f]] = sprite(rows, pal)
+					for y in range(11, 16): rows[y] = rows[y].substr(0, 3) + "tt" + rows[y].substr(5)
+				if f >= 2:    # breathing: drop the upper body onto the legs
+					rows.remove_at(rows.size() - 4)
+					rows.insert(0, "................")
+				var frame_pal: Dictionary = pal.duplicate()
+				if f == 3:
+					frame_pal["E"] = pal["s"]
+					frame_pal["w"] = pal["h"]
+				tex["w%d%s%d" % [i, d, f]] = sprite(rows, frame_pal)
+
+# a scalloped tile roof filling a trapezoid
+func tiles(img: Image, top: int, bottom: int, l0: int, r0: int, l1: int, r1: int, c: Color) -> void:
+	for y in range(top, bottom):
+		var f := float(y - top) / maxi(1, bottom - top - 1)
+		var a := int(lerpf(l0, l1, f))
+		var b := int(lerpf(r0, r1, f))
+		var row := (y - top) / 4
+		for x in range(a, b):
+			var k := (x + (row % 2) * 3) % 6
+			var col := c
+			if (y - top) % 4 == 3: col = c.darkened(0.45) if k in [0, 5] else c.darkened(0.25)
+			elif (y - top) % 4 == 0: col = c.lightened(0.18)
+			elif k == 0: col = c.darkened(0.3)
+			elif (row * 7 + (x + (row % 2) * 3) / 6) % 5 == 0: col = c.darkened(0.12)
+			img.set_pixel(x, y, col)
+		img.set_pixel(a, y, INK)
+		img.set_pixel(b - 1, y, INK)
+
+func lattice(img: Image, x: int, y: int, w: int, h: int) -> void:
+	block(img, Rect2i(x, y, w, h), Color("f0c060"))
+	img.fill_rect(Rect2i(x, y, w, h / 2), Color("7ab0d8"))
+	img.fill_rect(Rect2i(x + w / 2, y, 1, h), Color("4a2a18"))
+	img.fill_rect(Rect2i(x, y + h / 2, w, 1), Color("4a2a18"))
+	img.fill_rect(Rect2i(x + 1, y + 1, 2, 2), Color.WHITE)
+
+# timber-framed house; kind picks the shop sign, awning and details
+func timber_house(roof: Color, wall: Color, kind: int) -> ImageTexture:
+	var img := Image.create(88, 80, false, Image.FORMAT_RGBA8)
+	var wood := Color("5a3420")
+	# chimney
+	block(img, Rect2i(60, 4, 9, 18), Color("8a7068"))
+	for y in range(8, 22, 4): img.fill_rect(Rect2i(60, y, 9, 1), Color("5e4a48"))
+	block(img, Rect2i(58, 2, 13, 3), Color("6a5450"))
+	# walls: plaster upper floor on a stone ground floor
+	block(img, Rect2i(5, 36, 67, 43), wall)
+	block(img, Rect2i(72, 38, 10, 38), wall.darkened(0.3))
+	for x in [5, 26, 49, 70]: img.fill_rect(Rect2i(x, 36, 3, 16), wood)
+	img.fill_rect(Rect2i(5, 44, 67, 1), wall.darkened(0.12))
+	for i in 14:
+		img.fill_rect(Rect2i(9 + i, 37 + i, 2, 1), wood)
+		img.fill_rect(Rect2i(66 - i, 37 + i, 2, 1), wood)
+	block(img, Rect2i(5, 50, 67, 2), wood)
+	for y in range(67, 79, 4):
+		for x in range(5, 72, 9):
+			var w := mini(8, 72 - x - ((y / 4) % 2) * 3)
+			if w > 1: img.fill_rect(Rect2i(x + ((y / 4) % 2) * 3, y, w, 3), Color("a8988a") if (x + y) % 3 else Color("948478"))
+	# main roof and side gable
+	tiles(img, 14, 38, 14, 66, 1, 76, roof)
+	img.fill_rect(Rect2i(14, 12, 52, 3), roof.darkened(0.45))
+	img.fill_rect(Rect2i(14, 12, 52, 1), INK)
+	tiles(img, 20, 42, 68, 72, 70, 85, roof.darkened(0.3))
+	img.fill_rect(Rect2i(1, 38, 76, 2), INK)
+	img.fill_rect(Rect2i(6, 40, 65, 2), wall.darkened(0.3))
+	# dormer window
+	tiles(img, 11, 22, 31, 33, 24, 40, roof.darkened(0.12))
+	block(img, Rect2i(26, 22, 12, 11), wall)
+	lattice(img, 28, 23, 8, 8)
+	# upper windows
+	for x in [13, 53]:
+		lattice(img, x, 43, 9, 6)
+	# ground floor windows with shutters and flower boxes
+	for x in [12, 53]:
+		lattice(img, x, 54, 11, 11)
+		img.fill_rect(Rect2i(x - 3, 54, 2, 11), Color("35689a") if kind % 2 else Color("3a7a50"))
+		img.fill_rect(Rect2i(x + 12, 54, 2, 11), Color("35689a") if kind % 2 else Color("3a7a50"))
+		block(img, Rect2i(x - 1, 66, 13, 3), Color("7a4a28"))
+		for k in 6: img.fill_rect(Rect2i(x + k * 2, 65, 2, 2), [Color("e85860"), Color("50a048"), Color("f0d858")][k % 3])
+	# arched door
+	block(img, Rect2i(31, 58, 14, 21), Color("7a4424"))
+	block(img, Rect2i(33, 55, 10, 3), Color("7a4424"))
+	for x in [34, 38, 41]: img.fill_rect(Rect2i(x, 57, 1, 22), Color("5a3018"))
+	img.fill_rect(Rect2i(41, 68, 2, 2), Color("f8d858"))
+	img.fill_rect(Rect2i(29, 77, 18, 2), Color("c8b8a8"))
+	if kind in [0, 1, 2, 6, 9]:       # striped awning over shop doors
+		for x in range(27, 49):
+			var col := Color("e8e0d0") if (x / 4) % 2 else roof.lightened(0.1)
+			img.fill_rect(Rect2i(x, 50, 1, 5 + (1 if x % 4 in [1, 2] else 0)), col)
+		img.fill_rect(Rect2i(27, 49, 22, 1), INK)
+	if kind < 12 and not kind in [8, 10, 11]:  # hanging sign
+		img.fill_rect(Rect2i(72, 48, 13, 1), INK)
+		block(img, Rect2i(75, 51, 10, 9), Color("c89050"))
+		var icon: Color = [Color("8890a4"), Color("f0e0b0"), Color("606878"), Color("40b0e0"), Color("a83848"), Color.WHITE, Color("e8a850"), Color("9a60c8"), Color.WHITE, Color("d86848"), Color.WHITE, Color.WHITE][kind]
+		img.fill_rect(Rect2i(78, 53, 4, 5), icon)
+		img.fill_rect(Rect2i(77, 54, 6, 3), icon)
+	for i in 30:    # ivy up the corner
+		var p := Vector2i(5 + randi() % 6, 56 + randi() % 22)
+		img.fill_rect(Rect2i(p.x, p.y, 2, 2), Color("2c6838") if i % 3 else Color("50904a"))
+	return ImageTexture.create_from_image(img)
 
 func town_art() -> void:
 	var img: Image
+	var walls := ["e8d8b0","e0c8a0","d8d0c0","e8d0a8","d8c8b8"]
 	for i in ROOFS.size():
 		if ROOFS[i] == "" or SPOTS[i][2] == 7: continue
-		var roof := Color(ROOFS[i])
-		img = Image.create(84, 68, false, Image.FORMAT_RGBA8)
-		block(img, Rect2i(3, 36, 66, 31), Color("f0e8d0"))                  # front wall
-		block(img, Rect2i(70, 30, 12, 34), Color("b8ac90"))                 # side wall
-		for x in 12: img.fill_rect(Rect2i(70 + x, 64 - x/2, 1, 4 + x/2), Color(0,0,0,0))
-		block(img, Rect2i(1, 9, 70, 28), roof)                              # front slope
-		for y in range(13, 37, 5): img.fill_rect(Rect2i(1, y, 70, 1), roof.darkened(0.25))
-		for y in range(9, 37, 5):
-			for x in range(1 + (y % 10), 70, 10): img.fill_rect(Rect2i(x, y, 1, 4), roof.darkened(0.25))
-		for x in 12: block(img, Rect2i(71 + x, 9 - x/2, 1, 28), roof.darkened(0.35))  # side slope
-		for y in 9: img.fill_rect(Rect2i(1 + y, 9 - y, 70, 1), roof.lightened(0.18))  # top face
-		img.fill_rect(Rect2i(1, 36, 70, 2), INK)
-		img.fill_rect(Rect2i(3, 38, 66, 3), Color("c8bc9c"))
-		block(img, Rect2i(29, 49, 14, 18), Color("804828"))
-		img.fill_rect(Rect2i(38, 58, 2, 2), Color("f8d858"))
-		for x in [8, 50]:
-			block(img, Rect2i(x, 49, 13, 10), Color("90d0f8"))
-			img.fill_rect(Rect2i(x + 6, 49, 1, 10), INK)
-			img.fill_rect(Rect2i(x + 1, 50, 3, 2), Color.WHITE)
-		tex["house%d" % i] = ImageTexture.create_from_image(img)
-	# our cabin: log walls, chimney and a lantern
-	img = Image.create(84, 74, false, Image.FORMAT_RGBA8)
-	block(img, Rect2i(54, 4, 10, 24), Color("786868"))
-	block(img, Rect2i(52, 2, 14, 4), Color("584848"))
-	block(img, Rect2i(5, 42, 74, 31), Color("a86c38"))
-	for y in range(46, 73, 5): img.fill_rect(Rect2i(5, y, 74, 1), Color("6b3f22"))
-	for y in 30:
-		var w := 20 + y * 62 / 30
-		block(img, Rect2i(42 - w/2, 12 + y, w, 1), Color("b04030") if y % 6 else Color("802818"))
-	block(img, Rect2i(36, 24, 12, 12), Color("ffe070"))
-	img.fill_rect(Rect2i(41, 24, 2, 12), INK)
-	block(img, Rect2i(35, 54, 14, 19), Color("2c5a86"))
-	img.fill_rect(Rect2i(45, 64, 2, 2), Color("f8d858"))
-	for x in [10, 58]:
-		block(img, Rect2i(x, 52, 15, 11), Color("ffe070"))
-		img.fill_rect(Rect2i(x + 7, 52, 1, 11), INK)
-		block(img, Rect2i(x - 1, 64, 17, 4), Color("389840"))
-		for k in 5: img.fill_rect(Rect2i(x + 1 + k*3, 63, 2, 2), Color("f06060"))
-	block(img, Rect2i(52, 48, 4, 7), Color("ffd020"))
+		tex["house%d" % i] = timber_house(Color(ROOFS[i]), Color(walls[i % walls.size()]), i)
+	# our cabin: dark logs, green roof, round window and lantern
+	img = Image.create(88, 80, false, Image.FORMAT_RGBA8)
+	block(img, Rect2i(58, 4, 10, 30), Color("8a7068"))
+	block(img, Rect2i(56, 2, 14, 4), Color("5e4a48"))
+	block(img, Rect2i(10, 44, 68, 35), Color("8a5a34"))
+	for y in range(48, 79, 6):
+		img.fill_rect(Rect2i(10, y, 68, 2), Color("5a3420"))
+		for x in [8, 77]: block(img, Rect2i(x, y - 3, 3, 4), Color("a87848"))
+	tiles(img, 8, 46, 42, 46, 3, 85, Color("2f7068"))
+	img.fill_rect(Rect2i(3, 46, 82, 2), INK)
+	block(img, Rect2i(38, 24, 12, 12), Color("f0c060"))
+	img.fill_rect(Rect2i(43, 24, 2, 12), Color("4a2a18"))
+	img.fill_rect(Rect2i(38, 29, 12, 2), Color("4a2a18"))
+	block(img, Rect2i(37, 57, 14, 22), Color("35689a"))
+	for x in [41, 46]: img.fill_rect(Rect2i(x, 57, 1, 22), Color("24486c"))
+	img.fill_rect(Rect2i(47, 68, 2, 2), Color("f8d858"))
+	for x in [18, 58]:
+		lattice(img, x, 54, 12, 11)
+		block(img, Rect2i(x - 1, 66, 14, 3), Color("7a4a28"))
+		for k in 6: img.fill_rect(Rect2i(x + k * 2, 65, 2, 2), [Color("e85860"), Color("50a048"), Color("f0d858")][k % 3])
+	block(img, Rect2i(52, 52, 4, 8), Color("f8c830"))
 	tex.cabin = ImageTexture.create_from_image(img)
-	tex.bush = sprite(["....gGGg....","..gGGLLGGg..",".gGLLGGGGGg.","gGGGGGGLLGGg","gGLGGrGGGGGg","gGGGGGGGGrGg",".gGGrGGGGGg.","..gggggggg.."], {"g":"286830","G":"389840","L":"70c858","r":"f06060"})
-	tex.tree = sprite(["......gggg......","....ggGGGGgg....","...gGGLLGGGGg...","..gGLLGGGGGGGg..",".gGGGGGGGLLGGGg.",".gGGLGGGGGGGGGg.","gGGGGGGGGGGGLGGg","gGGGGLGGGGGGGGGg",".gGGGGGGGGGGGGg.","..ggGGGGGGGGgg..","....gggggggg....",".......bb.......","......bbbb......"], {"g":"1c5028","G":"2c8038","L":"58b048","b":"704018"})
+
+	img = Image.create(16, 40, false, Image.FORMAT_RGBA8)       # lamp post
+	block(img, Rect2i(5, 36, 5, 3), Color("4a5878"))
+	block(img, Rect2i(7, 8, 2, 28), Color("5a6888"))
+	block(img, Rect2i(8, 5, 6, 2), Color("5a6888"))
+	block(img, Rect2i(10, 9, 5, 2), Color("34405a"))
+	block(img, Rect2i(10, 11, 5, 7), Color("a8e0ff"))
+	img.fill_rect(Rect2i(11, 12, 2, 3), Color.WHITE)
+	block(img, Rect2i(11, 18, 3, 2), Color("34405a"))
+	tex.lamp = ImageTexture.create_from_image(img)
+	img = Image.create(24, 20, false, Image.FORMAT_RGBA8)       # barrel and crate
+	block(img, Rect2i(2, 4, 9, 14), Color("8a5a30"))
+	for y in [6, 14]: img.fill_rect(Rect2i(2, y, 9, 2), Color("4a4858"))
+	img.fill_rect(Rect2i(4, 8, 1, 6), Color("b07840"))
+	block(img, Rect2i(13, 8, 10, 10), Color("b8854a"))
+	for k in 10: img.fill_rect(Rect2i(13 + k, 8 + k, 1, 1), Color("6b4424"))
+	img.fill_rect(Rect2i(13, 8, 10, 1), Color("d8a868"))
+	tex.barrel = ImageTexture.create_from_image(img)
+
+	tex.bush = sprite(["....gGGg....","..gGGLLGGg..",".gGLLGGGGGg.","gGGGGGGLLGGg","gGLGGrGGGGGg","gGGGGGGGGrGg",".gGGrGGGGGg.","..gggggggg.."], {"g":"1e4c34","G":"2e7848","L":"5cac58","r":"e85860"})
+	tex.tree = sprite(["......gggg......","....ggGGGGgg....","...gGGLLGGGGg...","..gGLLGGGGGGGg..",".gGGGGGGGLLGGGg.",".gGGLGGGGGGGGGg.","gGGGGGGGGGGGLGGg","gGGGGLGGGGGGGGGg",".gGGGGGGGGGGGGg.","..ggGGGGGGGGgg..","....gggggggg....",".......bb.......","......bbbb......"], {"g":"183c34","G":"24604a","L":"449060","b":"5a3420"})
 	tex.duck = sprite(["...yy...","..yyKyoo","..yyyy..","yyyyyyy.","yyYYyyy.",".yyyyy.."], {"y":"ffd828","Y":"e0a010","o":"f07820","K":"101018"})
 	# diver holding the depth record board
-	img = Image.create(30, 30, false, Image.FORMAT_RGBA8)
-	block(img, Rect2i(1, 1, 27, 11), Color("c89050"))
-	img.fill_rect(Rect2i(3, 3, 23, 2), Color("e8b870"))
+	img = Image.create(30, 40, false, Image.FORMAT_RGBA8)
 	var man: Image = tex["w%ddown0" % CLOTHES.size()].get_image()
 	man.convert(Image.FORMAT_RGBA8)
-	img.blend_rect(man, Rect2i(0, 0, man.get_width(), man.get_height()), Vector2i(8, 14))
-	block(img, Rect2i(7, 12, 2, 7), Color("f0b48a"))
-	block(img, Rect2i(21, 12, 2, 7), Color("f0b48a"))
+	img.blend_rect(man, Rect2i(0, 0, man.get_width(), man.get_height()), Vector2i(6, 14))
+	block(img, Rect2i(1, 1, 27, 11), Color("c89050"))
+	img.fill_rect(Rect2i(3, 3, 23, 2), Color("e8b870"))
+	block(img, Rect2i(6, 12, 2, 14), Color("f4bc94"))
+	block(img, Rect2i(22, 12, 2, 14), Color("f4bc94"))
 	tex.board = ImageTexture.create_from_image(img)
 
+# cobbled ground, painted once
+func make_ground() -> void:
+	var img := Image.create(TOWN_W, 256, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var stone := func(r: Rect2i, c: Color) -> void:
+		var q := r.intersection(Rect2i(0, 0, TOWN_W, 256))
+		if q.size.x < 3 or q.size.y < 3: return
+		img.fill_rect(Rect2i(q.position.x + 1, q.position.y, q.size.x - 2, q.size.y), c)
+		img.fill_rect(Rect2i(q.position.x, q.position.y + 1, q.size.x, q.size.y - 2), c)
+		img.fill_rect(Rect2i(q.position.x + 1, q.position.y, q.size.x - 3, 1), c.lightened(0.18))
+		img.fill_rect(Rect2i(q.position.x + 1, q.end.y - 1, q.size.x - 2, 1), c.darkened(0.2))
+	img.fill(Color("4e5060"))
+	for y in range(0, 256, 6):
+		var x := -rng.randi_range(0, 5)
+		while x < TOWN_W:
+			var w := rng.randi_range(5, 9)
+			stone.call(Rect2i(x, y, w, 5), [Color("8a8a90"), Color("7c808a"), Color("968e88"), Color("74747e")][rng.randi() % 4])
+			x += w + 1
+	# grass plots with stone kerbs
+	for plot in [Rect2i(12,128,66,66), Rect2i(122,126,98,68), Rect2i(262,128,96,64), Rect2i(422,128,86,66), Rect2i(590,128,90,66), Rect2i(756,128,50,66), Rect2i(878,128,160,66), Rect2i(130,30,70,62), Rect2i(290,30,70,62), Rect2i(450,30,70,62), Rect2i(610,30,70,62)]:
+		img.fill_rect(plot.grow(3), Color("b8aca0"))
+		for x in range(plot.position.x - 3, plot.end.x + 3, 8): img.fill_rect(Rect2i(x, plot.position.y - 3, 1, plot.size.y + 6).intersection(plot.grow(3)), Color("7c7068"))
+		img.fill_rect(plot, Color("4c8c48"))
+		for i in plot.get_area() / 22:
+			var p := Vector2i(rng.randi_range(plot.position.x, plot.end.x - 3), rng.randi_range(plot.position.y, plot.end.y - 3))
+			img.fill_rect(Rect2i(p.x, p.y, 1, 3), Color("356c3c") if i % 3 else Color("74b058"))
+			img.fill_rect(Rect2i(p.x + 2, p.y + 1, 1, 2), Color("64a050"))
+			if i % 17 == 0: img.fill_rect(Rect2i(p.x, p.y, 2, 2), [Color("e85860"), Color("f0d858"), Color("e8e8f8")][i % 3])
+	# warm flagstone streets
+	var paths := [Rect2i(64,101,912,22), Rect2i(228,101,24,145), Rect2i(80,201,896,22)]
+	for p in paths: img.fill_rect(p.grow(3), Color("5c4c44"))
+	for p in paths: img.fill_rect(p, Color("8a7460"))
+	for p in paths:
+		for y in range(p.position.y, p.end.y, 7):
+			var x: int = p.position.x
+			while x < p.end.x:
+				var w := rng.randi_range(8, 13)
+				stone.call(Rect2i(x, y, mini(w, p.end.x - x), mini(6, p.end.y - y)), [Color("c8a880"), Color("b89870"), Color("d4b890"), Color("ac9070")][rng.randi() % 4])
+				x += w + 1
+	# round plazas where streets meet
+	for j in [Vector2(240,112), Vector2(240,212)]:
+		for y in range(-24, 25):
+			for x in range(-24, 25):
+				var d := Vector2(x, y).length()
+				if d <= 23: img.set_pixel(int(j.x) + x, int(j.y) + y, Color("5c4c44") if d > 21 or (d > 13 and d < 14.5) or d < 3 or (d > 14.5 and int(atan2(y, x) * 8 / PI + 16) % 2 == 0 and int(d) % 4 == 0) else (Color("d4b890") if d > 13 else Color("b89870")))
+	tex.ground = ImageTexture.create_from_image(img)
+
 func export_sheet() -> void:
-	var sheet := Image.create(512, 512, false, Image.FORMAT_RGBA8)
+	var sheet := Image.create(512, 768, false, Image.FORMAT_RGBA8)
 	var map := {}
 	var at := Vector2i(1, 1)
 	var row := 0
@@ -996,14 +1151,49 @@ func draw_room() -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_cam = Vector2.ZERO
 	var id: int = SPOTS[room][2]
-	draw_rect(Rect2(0, 0, W, H), Color("181020"))
-	box(Rect2(46, 24, 228, 44), Color(["c89878","98b8c8","a8b890","4888a8","a88868","d89870","e8c890","b898c8","c8a070","b0a890","d8a8b0","98a8c0"][id]))
-	box(Rect2(46, 68, 228, 100), Color("b88850"))
-	for y in range(76, 168, 10): draw_rect(Rect2(46, y, 228, 1), Color("986830"))
-	box(Rect2(144, 166, 32, 10), Color("804828"))
+	draw_rect(Rect2(0, 0, W, H), Color("0c0810"))
+	var wall := Color(["a86048","4c7890","687850","305878","785038","000000","b87048","685080","8a5a38","907050","a86878","687088"][id] if id != 5 else "b87048")
+	box(Rect2(36, 20, 248, 154), Color("3c2418"))                       # outer wall
+	for x in range(36, 284, 16): draw_rect(Rect2(x, 20, 1, 8), Color("241408"))
+	box(Rect2(48, 28, 224, 44), wall)                                   # back wall
+	for y in range(34, 70, 8):
+		draw_rect(Rect2(48, y, 224, 1), wall.darkened(0.3))
+		for x in range(48 + (y % 16), 272, 20): draw_rect(Rect2(x, y - 7, 1, 7), wall.darkened(0.3))
+	draw_rect(Rect2(48, 66, 224, 6), Color("5a3420"))
+	for x in [48, 158, 268] if id == 7 else [48, 268]: draw_rect(Rect2(x, 28, 4, 44), Color("5a3420"))
+	for y in range(72, 168, 12):                                        # plank floor
+		for x in range(48, 272, 32):
+			var px: int = x + (y % 24)
+			var w := mini(31, 272 - px)
+			if w <= 0: continue
+			draw_rect(Rect2(px, y, w, 11), Color("b07c48") if (x + y) % 5 else Color("a87040"))
+			draw_rect(Rect2(px, y, w, 1), Color("c89460"))
+		draw_rect(Rect2(48, y + 11, 224, 1), Color("7c5030"))
+		draw_rect(Rect2(48, y, y % 24, 11), Color("a87040"))
+	draw_rect(Rect2(48, 72, 224, 5), Color(0, 0, 0, 0.25))
+	box(Rect2(144, 166, 32, 8), Color("a8988a"))                        # doorstep
 	for x in [62, 236]:
-		box(Rect2(x, 34, 22, 18), Color("181848") if night() > 0.4 else Color("90d0f8"))
-		draw_rect(Rect2(x + 10, 34, 2, 18), INK)
+		box(Rect2(x, 34, 22, 20), Color("5a3420"))
+		box(Rect2(x + 2, 36, 18, 16), Color("182050") if night() > 0.4 else Color("90d0f8"))
+		draw_rect(Rect2(x + 10, 36, 2, 16), Color("5a3420"))
+		draw_rect(Rect2(x + 2, 43, 18, 2), Color("5a3420"))
+	for x in [96, 222]:                                                 # torches
+		draw_rect(Rect2(x, 48, 3, 9), Color("4a2c18"))
+		var flick := sin(t * 11 + x) * 1.5
+		draw_circle(Vector2(x + 1.5, 46), 15 + flick, Color(1.0, 0.7, 0.25, 0.12))
+		draw_circle(Vector2(x + 1.5, 45), 4 + flick * 0.4, Color("f89020"))
+		draw_circle(Vector2(x + 1.5, 46), 2, Color("fff0a0"))
+	if id != 7:
+		box(Rect2(124, 108, 72, 46), Color("8c2c3c"))                    # runner rug
+		draw_rect(Rect2(128, 112, 64, 38), Color("c8a048"), false, 2)
+		draw_rect(Rect2(150, 123, 20, 16), Color("c8a048"))
+		for spot_x in [54, 250]:
+			box(Rect2(spot_x, 144, 14, 18), Color("8a5a30"))             # barrels
+			for k in [147, 157]: draw_rect(Rect2(spot_x, k, 14, 2), Color("4a4858"))
+			box(Rect2(spot_x, 82, 16, 40), Color("6b3f22"))              # side shelves
+			for k in 3:
+				draw_rect(Rect2(spot_x, 93 + k * 12, 16, 2), Color("a87038"))
+				for j in 3: box(Rect2(spot_x + 2 + j * 5, 87 + k * 12, 3, 6), Color(["c84850","48a060","4878c0","d8b048"][(j + k + id) % 4]))
 	if id == 7:
 		if 2 in save.decor:
 			box(Rect2(146, 32, 28, 20), Color("e8c040"))
@@ -1481,7 +1671,10 @@ func hub_cam() -> Vector2:
 	return Vector2(clampf(hpos.x - W/2.0, 0, TOWN_W - W), clampf(hpos.y - H/2.0, 0, 320 - H)).round()
 
 func walker(c: int, p: Vector2, d: String, moving: bool) -> void:
-	var f := int(t * 6) % 2 if moving else 0
+	var f := int(t * 6) % 2
+	if not moving:
+		var beat_at := fmod(t + c * 0.41, 3.2)
+		f = 3 if beat_at > 3.05 else (2 if fmod(beat_at, 1.1) > 0.6 else 0)
 	var flip := d == "left" or (moving and d in ["up","down"] and int(t * 3) % 2 == 1)
 	var tx: Texture2D = tex["w%d%s%d" % [c, "side" if d in ["left","right"] else d, f]]
 	draw_rect(Rect2(p.x - 5, p.y - 2, 10, 3), Color(0,0,0,0.25))
@@ -1494,32 +1687,20 @@ var draw_cam := Vector2.ZERO
 func draw_ground(cam_at: Vector2) -> void:
 	draw_cam = cam_at
 	draw_set_transform(-cam_at)
-	for y in range(0, 256, 16):
-		for x in range(0, TOWN_W, 16):
-			draw_rect(Rect2(x, y, 16, 16), Color("78c850") if (x/16 + y/16) % 2 == 0 else Color("70c048"))
-			if (x*7 + y*13) % 112 == 0:
-				for k in [Vector2(3,9),Vector2(6,6),Vector2(9,9)]: draw_rect(Rect2(Vector2(x,y)+k, Vector2(2,3)), Color("388830"))
-	# paths: every border first, then every fill, so crossings join up
-	var paths := [Rect2(64,101,912,22), Rect2(228,101,24,145), Rect2(80,201,896,22)]
-	for p in paths: draw_rect(p.grow(2), Color("b89858"))
-	var joins := [Vector2(240,112), Vector2(240,212)]
-	for j in joins: draw_circle(j, 21, Color("b89858"))
-	for p in paths: draw_rect(p, Color("e8d090"))
-	for j in joins:
-		draw_circle(j, 19, Color("e8d090"))
-		for i in 8: draw_rect(Rect2(j + Vector2.from_angle(i*TAU/8) * 12 - Vector2(2,1), Vector2(5,3)), Color("d0b878"))
-		draw_rect(Rect2(j - Vector2(3,3), Vector2(6,6)), Color("d0b878"))
-	draw_rect(Rect2(0,246,TOWN_W,10), Color("f0e0a0"))
-	draw_rect(Rect2(0,256,TOWN_W,64), Color("3888c8"))
-	for i in 55:
+	draw_texture(tex.ground, Vector2.ZERO)
+	draw_rect(Rect2(0,246,TOWN_W,4), Color("c8bcac"))
+	draw_rect(Rect2(0,250,TOWN_W,6), Color("7c7068"))
+	draw_rect(Rect2(0,256,TOWN_W,64), Color("24507c"))
+	draw_rect(Rect2(0,256,TOWN_W,5), Color("183a5c"))
+	for i in 70:
 		var wp := Vector2(fmod(i*97.0 + t*6, TOWN_W), 262 + (i*29) % 54)
-		draw_rect(Rect2(wp, Vector2(8,1)), Color("a8d8f8"))
+		draw_rect(Rect2(wp, Vector2(7 + sin(t*2 + i)*3,1)), Color("5c90c0"))
 	draw_rect(Rect2(216,238,48,70), INK)
-	for y in range(240, 306, 8): draw_rect(Rect2(218, y, 44, 7), Color("b8804a"))
-	for i in 24:
-		var fp := Vector2(130 + (i%6)*9, 160 + (i/6)*9) if i < 12 else Vector2(300 + (i%6)*9, 140 + ((i-12)/6)*9)
-		draw_rect(Rect2(fp, Vector2(4,4)), Color("f85858") if i % 2 == 0 else Color("f8e858"))
-		draw_rect(Rect2(fp + Vector2(1,1), Vector2(2,2)), Color.WHITE)
+	for y in range(240, 306, 8):
+		draw_rect(Rect2(218, y, 44, 7), Color("9a6a40"))
+		draw_rect(Rect2(218, y, 44, 1), Color("c09060"))
+	for x in [214, 262]:
+		for y in [252, 278, 302]: draw_rect(Rect2(x, y - 6, 4, 10), Color("4a2c18"))
 
 func image_at(name: String, base: Vector2, alpha := 1.0) -> void:
 	var tx: Texture2D = tex[name]
@@ -1541,6 +1722,9 @@ func draw_town(cam_at: Vector2, people: Array) -> void:
 	for i in EGGS.size():
 		if not i in save.eggs: list.append([EGGS[i][0].y, "egg", EGGS[i][0], 1.0])
 	list.append([236.0, "stall", Vector2(170, 236), 1.0])
+	for p in LAMPS: list.append([p.y, "lamp", p, 1.0])
+	for i in SPOTS.size():
+		if SPOTS[i][2] != -1 and i % 2 == 0: list.append([SPOTS[i][0].y + 3, "barrel", SPOTS[i][0] + Vector2(-32, 3), 1.0])
 	for p in people: list.append([p[1].y, "who", p, 1.0])
 	list.sort_custom(func(a, b): return a[0] < b[0])
 	for o in list:
@@ -1548,6 +1732,7 @@ func draw_town(cam_at: Vector2, people: Array) -> void:
 			"who": walker(o[2][0], o[2][1], o[2][2], o[2][3])
 			"egg": if fmod(t + o[2].x, 1.6) < 0.25: draw_rect(Rect2(o[2] - Vector2(1,1), Vector2(3,3)), Color.WHITE)
 			"stall":
+				walker(3, o[2] + Vector2(0, -8), "down", false)
 				for x in [-20, 19]: draw_rect(Rect2(o[2] + Vector2(x, -30), Vector2(2, 30)), INK)
 				for j in 5: draw_rect(Rect2(o[2] + Vector2(-20 + j*8, -34), Vector2(8, 10)), Color("d8502c") if j % 2 == 0 else Color("eeeeee"))
 				draw_rect(Rect2(o[2] + Vector2(-21,-12), Vector2(42,13)), INK)
@@ -1710,6 +1895,11 @@ func draw_hud() -> void:
 	draw_screen()
 	if save.tut >= 0: draw_tutorial()
 	var off := cam() if state == "dive" else Vector2.ZERO
+	if last_input == "touch" and state in ["dive","shore","inside"]:
+		var centre := touch_from if touch_move >= 0 else Vector2(44, 136)
+		hud.draw_circle(centre, 22, Color(1, 1, 1, 0.12))
+		hud.draw_arc(centre, 22, 0, TAU, 32, Color(1, 1, 1, 0.55), 1.5)
+		hud.draw_circle(centre + (touch_vec.limit_length(18) if touch_move >= 0 else Vector2.ZERO), 9, Color(1, 1, 1, 0.7))
 	for p in sparks: hud.draw_rect(Rect2((p.p - off).round(), Vector2(2,2)), p.c)
 	for p in pops: text(p.s, p.p.x - off.x, p.p.y - off.y, p.c, 1, true)
 
@@ -1784,7 +1974,9 @@ func draw_screen() -> void:
 				write_save())
 			btn(Rect2(236,155,68,13), "BACK", func(): set_state("menu"))
 		"inside":
-			text(SPOTS[room][1], 160, 8, Color("ffd850"), 2, true)
+			text(SPOTS[room][1], 160, 7, Color("ffd850"), 2, true)
+			var keeper: String = {0:KEEPERS[0], 1:KEEPERS[1], 2:KEEPERS[2], 3:"KEEPER NEMI", 4:"LIBRARIAN ORLA", 5:"BAKER ANA", 6:"MADAME VELL", 8:"CARPENTER JOSS", 9:"MARA", 10:"TOM"}.get(SPOTS[room][2], "")
+			if keeper != "": text(keeper, 160, 86, Color.WHITE, 1, true)
 			text("COINS %d" % save.coins, 4, 4)
 			btn(Rect2(276,4,40,13), "EXIT", leave)
 			if room_action() != "": btn(Rect2(100,146,120,16), room_action(), use_room)
@@ -1813,9 +2005,12 @@ func draw_screen() -> void:
 			if dusk > 0.3:
 				for spot in SPOTS:
 					if spot[2] in [-1, 11]: continue
-					for wx in [-22, 20]:
-						var lp: Vector2 = spot[0] - at + Vector2(wx + (6 if spot[2] != 7 else 0), -13)
+					for wx in [-20, 21]:
+						var lp: Vector2 = spot[0] - at + Vector2(wx, -20)
 						hud.draw_rect(Rect2(lp - Vector2(6,5), Vector2(12,9)), Color(1.0, 0.85, 0.4, dusk * 0.8))
+			for p in LAMPS:
+				var lamp_at: Vector2 = p - at + Vector2(4, -25)
+				for k in 4: hud.draw_circle(lamp_at, 6 + k*7, Color(0.6, 0.85, 1.0, (0.05 + 0.13 * dusk) / (k + 1)))
 			text("NIGHT" if dusk > 0.5 else ("EVENING" if dusk > 0.1 else "DAY"), 4, 26, Color("a8c0e0"))
 			for spot in SPOTS:
 				if spot[2] == -1: continue
@@ -1989,9 +2184,6 @@ func draw_screen() -> void:
 				if haul.size() > 0:
 					hud.draw_circle(Vector2(246,158), 13, Color(1,0.3,0.3,0.4))
 					text("CUT", 246, 156, Color.WHITE, 1, true)
-				if touch_move >= 0:
-					hud.draw_arc(touch_from, 18, 0, TAU, 20, Color(1,1,1,0.3), 1)
-					hud.draw_circle(touch_from + touch_vec.limit_length(18), 6, Color(1,1,1,0.3))
 			if state == "pause":
 				panel(Rect2(100,50,120,70))
 				text("PAUSED", 160, 57, Color("ffd850"), 2, true)
