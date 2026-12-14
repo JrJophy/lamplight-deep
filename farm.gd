@@ -9,6 +9,7 @@ const CROPS := {"carrot": [4, 16, 2, "f08830"], "potato": [6, 24, 3, "c8a060"], 
 const ANIMALS := {"cow": [150, "milk", 1], "goat": [120, "goat milk", 1], "pig": [100, "pig", 5], "hen": [30, "egg", 1], "hive": [140, "honey", 2]}
 const VALUE := {"carrot": 16, "potato": 24, "tomato": 32, "cabbage": 48, "milk": 25, "goat milk": 18, "egg": 8, "honey": 60, "wax": 15, "cheese": 55, "meat": 300, "pig": 220}
 const LOG_PRICE := 8
+const MC := preload("res://mc.gd")
 const PATHS := ["fisher", "farmer", "rancher", "woodcutter"]
 const PLOTS := 18
 const CAP := 300
@@ -26,6 +27,9 @@ var slot := 1
 var doomed := 0
 var help_tab := 0
 var help_from := "menu"
+var mc: Dictionary = {}      # animation frames of the chosen character
+var act := ""                # one-off animation now playing
+var act_end := 0.0
 var under := false       # walking beneath the bridge
 var died := false
 var chop := -1.0         # seconds left on the tree being cut
@@ -49,6 +53,7 @@ func _ready() -> void:
 		DirAccess.remove_absolute("user://save2.json")
 	new_farm()
 	load_farm()
+	if testing(): f.gender = "male"
 	if testing():
 		f.paths = ["fisher"]
 		f.guide = -1
@@ -60,14 +65,73 @@ func _ready() -> void:
 		f.career = "fisher"
 	show_goal = has_path("fisher")
 	tex.tree = big_tree()
+	if f.gender != "": wear_look(f.gender)
+	if "--mcsheet" in args: export_character()
 	last_clock = save.clock
 	if "--test2" in args: farm_test()
 	elif "--shots2" in args: farm_shots()
 
 func testing() -> bool:
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--test") or a.begins_with("--shots") or a == "--sheet": return true
+		if a.begins_with("--test") or a.begins_with("--shots") or a in ["--sheet", "--mcsheet"]: return true
 	return false
+
+# ---------- the main character ----------
+func wear_look(who: String) -> void:
+	f.gender = who
+	mc.clear()
+	var frames: Dictionary = MC.new(who).all()
+	for k in frames: mc[k] = ImageTexture.create_from_image(frames[k])
+	tex.diver0 = mc.swimside0
+	tex.diver1 = mc.swimside2
+
+func play_act(anim: String, secs: float) -> void:
+	act = anim
+	act_end = t + secs
+
+# which animation the player is in right now
+func pose(d: String, moving: bool) -> Array:
+	var fps := 10.0
+	var anim := "idle"
+	var f_i := 0
+	if chop > 0: return ["chop", int((1.2 - chop) / 0.15) % 4]
+	if act != "" and t < act_end and not moving: return [act, int(t * 7) % MC.ANIMS[act]]
+	if state in ["intro", "outro"] and d == "right": return ["sit", int(t * 1.5) % 2]
+	var loaded := int(f.logs) > 0 and int(f.wagon) == 0 and state == "shore"
+	if moving:
+		anim = "carry" if loaded else ("push" if int(f.wagon) > 0 and int(f.horse) == 0 and state == "shore" else "walk")
+		f_i = int(t * fps) % 6
+	elif loaded: anim = "carry"
+	else:
+		var beat_at := fmod(t, 3.2)
+		f_i = 3 if beat_at > 3.05 else (2 if fmod(beat_at, 1.1) > 0.6 else 0)
+	return [anim, f_i]
+
+func draw_mc(p: Vector2, d: String, anim: String, f_i: int) -> void:
+	var facing_to: String = "side" if anim in MC.SIDE_ONLY or d in ["left", "right"] else d
+	draw_rect(Rect2(p.x - 6, p.y - 2, 12, 3), Color(0, 0, 0, 0.25))
+	draw_set_transform(p.round() - draw_cam, 0, Vector2(-1 if d == "left" else 1, 1))
+	draw_texture(mc["%s%s%d" % [anim, facing_to, f_i]], Vector2(-16, -30))
+	draw_set_transform(-draw_cam)
+
+# the player uses the new sprites, villagers keep theirs
+func person(c: int, p: Vector2, d: String, moving: bool) -> void:
+	if c != CLOTHES.size() or mc.is_empty(): return super.walker(c, p, d, moving)
+	var now := pose(d, moving)
+	draw_mc(p, d, now[0], now[1])
+
+func export_character() -> void:
+	for who in ["male", "female"]:
+		var maker = MC.new(who)
+		var rows: Array = []
+		for anim in MC.ANIMS:
+			for dir in (["side"] if anim in MC.SIDE_ONLY else ["down", "up", "side"]): rows.append([anim, dir])
+		var sheet := Image.create(6 * MC.SIZE, rows.size() * MC.SIZE, false, Image.FORMAT_RGBA8)
+		for y in rows.size():
+			for x in MC.ANIMS[rows[y][0]]:
+				sheet.blit_rect(maker.frame(rows[y][0], rows[y][1], x), Rect2i(0, 0, MC.SIZE, MC.SIZE), Vector2i(x, y) * MC.SIZE)
+		sheet.save_png("res://assets/character_%s.png" % who)
+	get_tree().quit()
 
 # ---------- save files ----------
 func save_file(n: int) -> String: return "user://save.json" if n == 1 else "user://save_%d.json" % n
@@ -78,7 +142,7 @@ func new_farm() -> void:
 	for i in PLOTS: plots.append({"owned": false, "soil": 0, "crop": "", "age": 0.0, "wet": false, "fert": false})
 	f = {"paths": [], "day": 1, "barn": {}, "plots": plots, "seeds": {}, "fert": 0, "tools": {"hoe": 30, "can": 40, "sickle": 30, "hammer": 10, "axe": 40},
 		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0},
-		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": ""}
+		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": ""}
 
 func load_farm() -> void:
 	if testing() or not FileAccess.file_exists(farm_file(slot)): return
@@ -151,6 +215,8 @@ func new_day() -> void:
 	write_save()
 
 func sleep() -> void:
+	ipos = Vector2(80, 112)
+	play_act("sleep", 2.0)
 	var was_night := night() > 0.4
 	var before: float = save.clock
 	super.sleep()
@@ -331,16 +397,21 @@ func interact() -> void:
 		save.coins -= 60
 		p.owned = true
 	elif what.begins_with("DIG"):
-		if wear("hoe"): p.soil = 1
+		if wear("hoe"):
+			p.soil = 1
+			play_act("dig", 0.8)
 	elif what.begins_with("PLANT"):
 		if int(f.seeds.get(seed_name(), 0)) <= 0: return say("NO SEEDS. TRY THE SEED SHOP.")
 		f.seeds[seed_name()] = int(f.seeds[seed_name()]) - 1
 		p.crop = seed_name()
+		play_act("harvest", 0.6)
 		p.age = 0.0
 		p.wet = season() == 1
 		p.fert = false
 	elif what.begins_with("WATER"):
-		if wear("can"): p.wet = true
+		if wear("can"):
+			p.wet = true
+			play_act("water", 0.9)
 	elif what == "HARVEST":
 		if not wear("sickle"): return
 		var n := stock(p.crop, maxi(1, int(round((1.5 if p.fert else 1.0) * mult(1)))))
@@ -348,6 +419,7 @@ func interact() -> void:
 		say("+%d %s" % [n, p.crop.to_upper()])
 		p.crop = ""
 		p.soil = 0
+		play_act("harvest", 0.8)
 		play("win")
 	else:
 		f.fert = int(f.fert) - 1
@@ -481,6 +553,7 @@ func fell() -> void:
 	f.chopped[str(chop_tree)] = int(f.day)
 	f.logs = mini(log_room(), int(f.logs) + 2)
 	say("TIMBER! LOGS %d/%d" % [f.logs, log_room()])
+	play_act("cheer", 0.8)
 	play("win")
 	write_save()
 
@@ -719,7 +792,8 @@ func set_state(s: String) -> void:
 		super.enter(8)
 		ipos = Vector2(110, 110)
 		return say("YOU WAKE UP IN YOUR OWN BED.")
-	if s == "shore" and f.paths.is_empty(): s = "paths"
+	if s in ["shore", "paths"] and f.gender == "": s = "who"
+	elif s == "shore" and f.paths.is_empty(): s = "paths"
 	doomed = 0
 	super.set_state(s)
 
@@ -858,7 +932,7 @@ func town_extras(list: Array) -> void:
 		if int(f.wagon) > 0:
 			list.append([cart.y, "call", cart, draw_wagon.bind(cart)])
 			if int(f.horse) > 0: list.append([steed.y, "call", steed, draw_horse.bind(steed)])
-		elif int(f.logs) > 0: list.append([hpos.y + 1, "call", hpos, draw_logs.bind(hpos + Vector2(0, -20), int(f.logs))])
+		elif int(f.logs) > 0: list.append([hpos.y + 1, "call", hpos, draw_logs.bind(hpos + Vector2(0, -29), int(f.logs))])
 	if wolf != Vector2.INF: list.append([wolf.y, "call", wolf, draw_wolf])
 
 func draw_logs(at: Vector2, n: int) -> void:
@@ -1009,8 +1083,9 @@ func walker(c: int, p: Vector2, d: String, moving: bool) -> void:
 	# Easter egg: one person, for a few seconds, every half minute or so of rain
 	var frame := Engine.get_process_frames()
 	if season() != 1 or state != "shore" or moving or fmod(t, 30.0) > 4.0 or posed_frame == frame or not Rect2(hub_cam() + Vector2(14, 56), Vector2(292, 110)).has_point(p):
-		return super.walker(c, p, d, moving)
+		return person(c, p, d, moving)
 	posed_frame = frame
+	if c == CLOTHES.size() and not mc.is_empty(): return draw_mc(p, "right", "rain", int(t * 3) % 2)
 	super.walker(c, p, "right", false)
 	var at := p.round()
 	draw_rect(Rect2(at + Vector2(1, -16), Vector2(3, 3)), Color("f4bc94"))
@@ -1022,6 +1097,10 @@ func walker(c: int, p: Vector2, d: String, moving: bool) -> void:
 		draw_rect(Rect2(at + o, Vector2.ONE), Color("f85878"))
 
 func _draw() -> void:
+	if state == "who":
+		draw_set_transform(Vector2.ZERO)
+		draw_rect(Rect2(0, 0, W, H), Color("182048"))
+		return
 	if state in ["ranch", "barn", "store"]:
 		draw_set_transform(Vector2.ZERO)
 		draw_rect(Rect2(0, 0, W, H), Color("6c2c28") if state == "barn" else Color("3c6848"))
@@ -1095,6 +1174,18 @@ func clock_face() -> void:
 
 func draw_screen() -> void:
 	match state:
+		"who":
+			panel(Rect2(20, 10, 280, 160))
+			text("WHO ARE YOU?", 160, 18, Color("ffd850"), 2, true)
+			var choices := ["male", "female"]
+			for i in 2:
+				var frames: Dictionary = MC.new(choices[i]).all() if not has_meta(choices[i]) else {}
+				if not frames.is_empty(): set_meta(choices[i], ImageTexture.create_from_image(frames.idledown0))
+				hud.draw_texture_rect(get_meta(choices[i]), Rect2(56 + i * 130, 42, 80, 80), false)
+				btn(Rect2(56 + i * 130, 132, 80, 18), choices[i].to_upper(), func():
+					wear_look(choices[i])
+					write_save()
+					set_state("shore"))
 		"menu":
 			logo(9)
 			var y := 80
@@ -1393,6 +1484,7 @@ func _input(ev: InputEvent) -> void:
 # ---------- checks ----------
 func farm_test() -> void:
 	new_farm()
+	f.gender = "male"
 	save.tut = -1
 	var ok := true
 	add_path("farmer")
@@ -1492,11 +1584,25 @@ func farm_test() -> void:
 	save.clock = 0.0; set_state("shore"); await get_tree().process_frame
 	save.clock = 0.5; hub_step(0.1); ok = ok and not walkers.any(func(w): return w.get("gone", false))
 	for p in [Vector2(175, 80), Vector2(335, 80), Vector2(655, 200), Vector2(1450, 200)]: ok = ok and walkable(p)
+	# both characters have every frame, and the choice comes first
+	for who in ["female", "male"]:
+		wear_look(who)
+		for anim in MC.ANIMS:
+			for dir in (["side"] if anim in MC.SIDE_ONLY else ["down", "up", "side"]):
+				for i in MC.ANIMS[anim]:
+					var key := "%s%s%d" % [anim, dir, i]
+					ok = ok and mc.has(key) and mc[key].get_image().get_used_rect().has_area()
+		for anim in MC.ANIMS:
+			play_act(anim, 1.0); set_state("shore"); await get_tree().process_frame
+	f.gender = ""; set_state("shore"); ok = ok and state == "who"
+	await get_tree().process_frame
+	wear_look("female"); set_state("shore"); ok = ok and state != "who"
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 
 func farm_shots() -> void:
 	new_farm()
+	f.gender = "male"
 	save.tut = -1
 	save.seen = true
 	add_path("farmer")
