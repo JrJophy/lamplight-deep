@@ -35,10 +35,15 @@ const KINDS := [
 const FISH := [["SPRAT",6,1,0.0,"a8c8e0"],["RED SNAPPER",14,2,0.0,"e0604a"],["BLUE TANG",18,2,0.15,"3a80e0"],["PUFFER",28,4,0.3,"d8c060"],["MOONFISH",40,3,0.45,"d8d8f8"],["VIOLET RAY",60,6,0.6,"9a60c8"],["GHOST FISH",90,2,0.75,"a0f8e0"],["LANTERN KOI",200,3,0.2,"ffb820"]]
 const EVENTS := ["","GOLDEN TIDE! RICHER FINDS TODAY.","BLACK WATER. WEAK LAMP, TRIPLE COMBOS.","SHOAL RUSH! FISH EVERYWHERE.","A HUGE SHARK GUARDS A HOARD BELOW."]
 const PEOPLE := ["BAKER ANA","OLD TOMAS","MIRA THE BRIDE","DOCTOR VELL","LITTLE PIP"]
-# door position, label, id (-1 dive, 0-2 shops, 3 aquarium, 4 logbook, 5 bakery, 6 curios)
-const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,200),"AQUARIUM",3],[Vector2(384,200),"LOGBOOK",4],[Vector2(240,296),"DIVE",-1],[Vector2(560,100),"BAKERY",5],[Vector2(544,200),"CURIOS",6]]
-const TOWN_W := 640
-const ROOFS := ["58a058","4878c0","d05048","40a0b0","9068b0","","d89040","c060a0"]
+# door position, label, id (-1 dive, 0-2 gear, 3 aquarium, 4 library, 5 bakery, 6 curios, 7 home, 8 home store, 9/10 neighbours, 11 locked)
+const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,200),"AQUARIUM",3],[Vector2(384,200),"LIBRARY",4],[Vector2(240,296),"DIVE",-1],[Vector2(560,100),"BAKERY",5],[Vector2(544,200),"CURIOS",6],[Vector2(720,200),"MY HOUSE",7],[Vector2(720,100),"HOME STORE",8],[Vector2(840,100),"MARA'S HOUSE",9],[Vector2(840,200),"TOM'S HOUSE",10],[Vector2(960,100),"HOUSE",11],[Vector2(960,200),"HOUSE",11]]
+const TOWN_W := 1040
+const DAY_SECONDS := 240.0
+# key, label, price, what it does
+const TREATS := {5:[["bread","FISH BREAD",40,"+20S AIR"],["soup","SEAWEED SOUP",50,"SWIM FASTER"],["cake","HONEY CAKE",50,"NET HOLDS +6"]],
+	6:[["charm","LUCKY CHARM",60,"MORE HOARDS"],["oil","LAMP OIL",45,"LONGER LAMP"]]}
+const DECOR := [["RUG",80],["POT PLANT",60],["PAINTING",150],["FLOOR LAMP",120],["BIG BED",250],["FISH TANK",300],["GOLD TROPHY",500]]
+const ROOFS := ["58a058","4878c0","d05048","40a0b0","9068b0","","d89040","c060a0","b04030","d8a838","d87890","6890a8","808890","a07850"]
 const BUSHES := [Vector2(34,128),Vector2(150,62),Vector2(175,140),Vector2(320,70),Vector2(316,168),Vector2(470,140),Vector2(490,66),Vector2(612,130),Vector2(605,225),Vector2(40,230),Vector2(160,230),Vector2(322,232),Vector2(462,226),Vector2(180,70)]
 # one-time secrets: position, coins, words
 const EGGS := [[Vector2(400,52),150,"BEHIND THE GUN SHOP: A GOLDEN DUCK!"],[Vector2(24,244),100,"A MESSAGE IN A BOTTLE, WITH COINS!"],[Vector2(620,52),200,"THE MAYOR'S HIDDEN PURSE!"],[Vector2(96,152),80,"A LOOSE STONE... SOMEBODY'S SAVINGS."]]
@@ -92,6 +97,11 @@ var seen_sights: Array = []
 var beat := 0.0
 var searched: Array = []
 var quest_done := false
+var boost: Dictionary = {}
+var room := 0
+var ipos := Vector2(160, 140)
+var gift_day := {}
+var page_line := 0
 var buttons: Array = []
 var focus := 0
 var rebinding := -1
@@ -198,16 +208,16 @@ void fragment(){
 
 # ---------- save ----------
 func load_game() -> void:
-	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"aqua":[],"sens":1.0,"best":0,"vib":1,"eggs":[],"bread":0,"charm":0}
+	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"aqua":[],"sens":1.0,"best":0,"vib":1,"eggs":[],"bread":0,"charm":0,"soup":0,"cake":0,"oil":0,"rested":0,"decor":[],"clock":0.35}
 	if FileAccess.file_exists("user://save.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 		if d is Dictionary:
 			for k in d:
 				if save.has(k) and (typeof(d[k]) == typeof(save[k]) or (d[k] is float and save[k] is int)):
 					save[k] = d[k]
-	for k in ["coins","level","progress","tank","fins","net","bag","lamp","dmg","rate","range","gun","dives","tut","best","vib","bread","charm"]:
+	for k in ["coins","level","progress","tank","fins","net","bag","lamp","dmg","rate","range","gun","dives","tut","best","vib","bread","charm","soup","cake","oil","rested"]:
 		save[k] = int(save[k])
-	for k in ["guns","log","keys","pad","aqua","eggs"]:
+	for k in ["guns","log","keys","pad","aqua","eggs","decor"]:
 		save[k] = save[k].map(func(v): return int(v))
 
 func write_save() -> void:
@@ -281,7 +291,7 @@ func make_walkers() -> void:
 func town_art() -> void:
 	var img: Image
 	for i in ROOFS.size():
-		if ROOFS[i] == "": continue
+		if ROOFS[i] == "" or SPOTS[i][2] == 7: continue
 		var roof := Color(ROOFS[i])
 		img = Image.create(84, 68, false, Image.FORMAT_RGBA8)
 		block(img, Rect2i(3, 36, 66, 31), Color("f0e8d0"))                  # front wall
@@ -302,6 +312,26 @@ func town_art() -> void:
 			img.fill_rect(Rect2i(x + 6, 49, 1, 10), INK)
 			img.fill_rect(Rect2i(x + 1, 50, 3, 2), Color.WHITE)
 		tex["house%d" % i] = ImageTexture.create_from_image(img)
+	# our cabin: log walls, chimney and a lantern
+	img = Image.create(84, 74, false, Image.FORMAT_RGBA8)
+	block(img, Rect2i(54, 4, 10, 24), Color("786868"))
+	block(img, Rect2i(52, 2, 14, 4), Color("584848"))
+	block(img, Rect2i(5, 42, 74, 31), Color("a86c38"))
+	for y in range(46, 73, 5): img.fill_rect(Rect2i(5, y, 74, 1), Color("6b3f22"))
+	for y in 30:
+		var w := 20 + y * 62 / 30
+		block(img, Rect2i(42 - w/2, 12 + y, w, 1), Color("b04030") if y % 6 else Color("802818"))
+	block(img, Rect2i(36, 24, 12, 12), Color("ffe070"))
+	img.fill_rect(Rect2i(41, 24, 2, 12), INK)
+	block(img, Rect2i(35, 54, 14, 19), Color("2c5a86"))
+	img.fill_rect(Rect2i(45, 64, 2, 2), Color("f8d858"))
+	for x in [10, 58]:
+		block(img, Rect2i(x, 52, 15, 11), Color("ffe070"))
+		img.fill_rect(Rect2i(x + 7, 52, 1, 11), INK)
+		block(img, Rect2i(x - 1, 64, 17, 4), Color("389840"))
+		for k in 5: img.fill_rect(Rect2i(x + 1 + k*3, 63, 2, 2), Color("f06060"))
+	block(img, Rect2i(52, 48, 4, 7), Color("ffd020"))
+	tex.cabin = ImageTexture.create_from_image(img)
 	tex.bush = sprite(["....gGGg....","..gGGLLGGg..",".gGLLGGGGGg.","gGGGGGGLLGGg","gGLGGrGGGGGg","gGGGGGGGGrGg",".gGGrGGGGGg.","..gggggggg.."], {"g":"286830","G":"389840","L":"70c858","r":"f06060"})
 	tex.tree = sprite(["......gggg......","....ggGGGGgg....","...gGGLLGGGGg...","..gGLLGGGGGGGg..",".gGGGGGGGLLGGGg.",".gGGLGGGGGGGGGg.","gGGGGGGGGGGGLGGg","gGGGGLGGGGGGGGGg",".gGGGGGGGGGGGGg.","..ggGGGGGGGGgg..","....gggggggg....",".......bb.......","......bbbb......"], {"g":"1c5028","G":"2c8038","L":"58b048","b":"704018"})
 	tex.duck = sprite(["...yy...","..yyKyoo","..yyyy..","yyyyyyy.","yyYYyyy.",".yyyyy.."], {"y":"ffd828","Y":"e0a010","o":"f07820","K":"101018"})
@@ -630,7 +660,7 @@ func play(name: String) -> void:
 			return
 
 func set_music() -> void:
-	var want: String = {"dive":"dive","pause":"dive","sort":"shore","shop":"shore","summary":"shore","shore":"shore","intro":"shore","outro":"shore","log":"shore","aqua":"shore"}.get(state, "menu")
+	var want: String = {"dive":"dive","pause":"dive","sort":"shore","shop":"shore","summary":"shore","shore":"shore","intro":"shore","outro":"shore","log":"shore","aqua":"shore","inside":"shore","treats":"shore","decor":"shore"}.get(state, "menu")
 	music.volume_db = linear_to_db(maxf(save.music, 0.0001))
 	music.stream_paused = state == "pause"
 	if music.stream != songs[want] or not music.playing:
@@ -659,7 +689,7 @@ func target() -> int:
 	return int(round(150.0 * pow(save.level + 1, 1.5) / 10.0)) * 10
 
 func max_air() -> float: return 50.0 + save.tank * 12
-func capacity() -> int: return 16 + save.bag * 5
+func capacity() -> int: return 16 + save.bag * 5 + (6 if boost.get("cake", 0) else 0)
 func long_net() -> bool:
 	# shortcut: Shift and RT are fixed, add them to the remap list if someone asks
 	if touch_long >= 0 or Input.is_physical_key_pressed(KEY_SHIFT): return true
@@ -668,7 +698,7 @@ func long_net() -> bool:
 	return false
 
 func rope_len() -> float: return (150.0 + save.net * 22) * (1.7 if long_net() else 1.0)
-func reach() -> float: return (78.0 + save.lamp * 11) * (0.7 if event == 2 else 1.0)
+func reach() -> float: return (78.0 + save.lamp * 11 + (25 if boost.get("oil", 0) else 0)) * (0.7 if event == 2 else 1.0)
 func gun_range() -> float: return GUNS[save.gun][4] + save.range * 7
 
 func load_weight() -> int:
@@ -691,12 +721,12 @@ func start_dive() -> void:
 	pos = Vector2(WW/2.0, 24)
 	vel = Vector2.ZERO
 	face = Vector2.DOWN
-	air = max_air() + 20 * save.bread
+	boost = {"soup":save.soup, "cake":save.cake, "oil":save.oil}
+	air = max_air() + 20 * save.bread + (10 + (15 if 4 in save.decor else 0)) * save.rested
 	haul.clear(); enemies.clear(); shots.clear(); rope.clear(); bubbles.clear()
 	overload = 0.0
 	spawn_cd = 4.0
-	save.bread = 0
-	save.charm = 0
+	for k in ["bread","charm","soup","cake","oil","rested"]: save[k] = 0
 	set_state("dive")
 	say(EVENTS[event] if event > 0 else "SWIM DOWN AND CIRCLE THE FINDS WITH YOUR NET.")
 	if event == 4: enemies.append({"p":Vector2(items[-2].p), "k":3, "hp":30, "cool":0.0, "flash":0.0, "back":Vector2.ZERO, "guard":true})
@@ -859,35 +889,172 @@ func interact() -> void:
 	var spot = near_spot()
 	if spot == null: return
 	play("click")
-	match spot[2]:
-		-1: go_dive()
+	if spot[2] == -1: go_dive()
+	elif spot[2] == 11: say("LOCKED. NOBODY ANSWERS.")
+	else: enter(SPOTS.find(spot))
+
+func enter(i: int) -> void:
+	room = i
+	ipos = Vector2(160, 146)
+	page_line = 0
+	set_state("inside")
+
+func leave() -> void:
+	hpos = SPOTS[room][0] + Vector2(0, 8)
+	hdir = "down"
+	set_state("shore")
+
+# what E / A does inside, "" if nothing is in reach
+func room_action() -> String:
+	var id: int = SPOTS[room][2]
+	if id == 7:
+		return "SLEEP" if ipos.distance_to(Vector2(78, 100)) < 30 else ""
+	if ipos.distance_to(Vector2(160, 92)) > 30: return ""
+	return {0:"BROWSE GUNS",1:"BROWSE NETS",2:"BROWSE GEAR",3:"LOOK IN THE TANK",4:"READ THE LOGBOOK",5:"BUY FOOD",6:"SEE CURIOS",8:"BUY FURNITURE",9:"TALK",10:"TALK"}[id]
+
+func use_room() -> void:
+	if room_action() == "": return
+	play("click")
+	var id: int = SPOTS[room][2]
+	match id:
 		3: set_state("aqua")
 		4: set_state("log")
-		5: buy_treat("bread", 40, "FISH BREAD! +20S AIR ON YOUR NEXT DIVE.")
-		6: buy_treat("charm", 60, "LUCKY CHARM! MORE SEALED HOARDS NEXT DIVE.")
+		5, 6: set_state("treats")
+		7: sleep()
+		8: set_state("decor")
+		9, 10:
+			var who: String = "MARA" if id == 9 else "TOM"
+			if gift_day.get(id, -1) != save.dives:
+				gift_day[id] = save.dives
+				var got := randi_range(10, 30)
+				save.coins += got
+				say("%s: HERE, %d COINS FOR THE ROAD." % [who, got])
+				play("coin")
+				write_save()
+			else: say("%s: %s" % [who, VILLAGERS.pick_random()])
 		_:
-			shop_id = spot[2]
+			shop_id = id
 			shop_line = GREET[shop_id].pick_random()
 			set_state("shop")
 
-func buy_treat(key: String, price: int, words: String) -> void:
-	if save[key] > 0: return say("YOU ALREADY HAVE ONE.")
-	if save.coins < price:
-		play("bad")
-		return say("IT COSTS %d COINS." % price)
-	save.coins -= price
-	save[key] = 1
-	play("coin")
-	say(words)
+func night() -> float:
+	return clampf(cos(save.clock * TAU) * 1.6 + 0.2, 0.0, 1.0)
+
+func sleep() -> void:
+	var was_night := night() > 0.4
+	save.clock = 0.3 if was_night else 0.82
+	save.rested = 1
+	say("GOOD MORNING! RESTED: MORE AIR NEXT DIVE." if was_night else "A NICE NAP. IT IS EVENING. RESTED!")
+	play("win")
 	write_save()
+
+func buy_treat(t_: Array) -> void:
+	if save[t_[0]] > 0: return say("YOU ALREADY HAVE ONE.")
+	if save.coins < t_[2]:
+		play("bad")
+		return say("IT COSTS %d COINS." % t_[2])
+	save.coins -= t_[2]
+	save[t_[0]] = 1
+	play("coin")
+	say("%s: %s NEXT DIVE!" % [t_[1], t_[3]])
+	write_save()
+
+func buy_decor(i: int) -> void:
+	if i in save.decor: return say("IT IS ALREADY IN YOUR HOUSE.")
+	if save.coins < DECOR[i][1]:
+		play("bad")
+		return say("IT COSTS %d COINS." % DECOR[i][1])
+	save.coins -= DECOR[i][1]
+	save.decor.append(i)
+	play("coin")
+	say("THE %s IS IN YOUR HOUSE." % DECOR[i][0])
+	write_save()
+
+func room_step(dt: float) -> void:
+	var d := input_dir()
+	if d.length() > 0.2:
+		hdir = facing(d)
+		hstep += dt
+		for axis in [Vector2(d.x, 0), Vector2(0, d.y)]:
+			var to: Vector2 = ipos + axis * 72 * dt
+			if Rect2(52, 80, 216, 90).has_point(to) and not Rect2(112, 70, 96, 14).has_point(to): ipos = to
+	else: hstep = 0.0
+	if ipos.y > 164 and absf(ipos.x - 160) < 18 and d.y > 0: leave()
+
+func bed(x: float, y: float, big: bool) -> void:
+	var w := 34 if big else 24
+	draw_rect(Rect2(x - 1, y - 1, w + 2, 40), INK)
+	draw_rect(Rect2(x, y, w, 38), Color("8a5a30"))
+	draw_rect(Rect2(x + 2, y + 2, w - 4, 10), Color.WHITE)
+	draw_rect(Rect2(x + 2, y + 13, w - 4, 23), Color("c84858") if big else Color("4878c0"))
+
+func box(r_: Rect2, c: Color) -> void:
+	draw_rect(r_.grow(1), INK)
+	draw_rect(r_, c)
+
+func draw_room() -> void:
+	draw_set_transform(Vector2.ZERO)
+	draw_cam = Vector2.ZERO
+	var id: int = SPOTS[room][2]
+	draw_rect(Rect2(0, 0, W, H), Color("181020"))
+	box(Rect2(46, 24, 228, 44), Color(["c89878","98b8c8","a8b890","4888a8","a88868","d89870","e8c890","b898c8","c8a070","b0a890","d8a8b0","98a8c0"][id]))
+	box(Rect2(46, 68, 228, 100), Color("b88850"))
+	for y in range(76, 168, 10): draw_rect(Rect2(46, y, 228, 1), Color("986830"))
+	box(Rect2(144, 166, 32, 10), Color("804828"))
+	for x in [62, 236]:
+		box(Rect2(x, 34, 22, 18), Color("181848") if night() > 0.4 else Color("90d0f8"))
+		draw_rect(Rect2(x + 10, 34, 2, 18), INK)
+	if id == 7:
+		if 2 in save.decor:
+			box(Rect2(146, 32, 28, 20), Color("e8c040"))
+			draw_rect(Rect2(149, 35, 22, 14), Color("3888c8"))
+		if 0 in save.decor: box(Rect2(128, 104, 64, 34), Color("a83848"))
+		bed(62, 72, 4 in save.decor)
+		box(Rect2(120, 62, 16, 14), Color("6b3f22"))
+		if 1 in save.decor:
+			box(Rect2(244, 144, 12, 12), Color("b05830"))
+			draw_circle(Vector2(250, 138), 9, Color("389840"))
+		if 3 in save.decor:
+			draw_rect(Rect2(230, 72, 3, 30), INK)
+			box(Rect2(224, 66, 15, 10), Color("ffe070"))
+		if 5 in save.decor:
+			box(Rect2(180, 58, 42, 24), Color("3888c8"))
+			for k in 3: draw_texture(tex["f%d" % k], Vector2(182 + k*10 + sin(t + k)*3, 60 + k*5))
+		if 6 in save.decor:
+			box(Rect2(244, 80, 12, 14), Color("ffd020"))
+			box(Rect2(247, 94, 6, 8), Color("e0a010"))
+	else:
+		walker(clampi(id, 0, CLOTHES.size() - 1) if id < 9 else id - 6, Vector2(160, 70), "down", false)
+		box(Rect2(114, 66, 92, 16), Color("6b3f22"))
+		draw_rect(Rect2(114, 66, 92, 4), Color("a87038"))
+		match id:
+			0:
+				for k in 4: box(Rect2(96 + k*40, 30 + (k % 2)*8, 28, 4), Color("8890a4"))
+			1:
+				for k in 6: draw_arc(Vector2(100 + k*24, 42), 8, 0, TAU, 10, Color("e8d090"), 1)
+			2:
+				for k in 3: box(Rect2(104 + k*42, 30, 14, 26), Color("d4dcea"))
+			3:
+				box(Rect2(100, 28, 120, 34), Color("2868a8"))
+				for k in save.aqua.size(): draw_texture(tex["f%d" % save.aqua[k]], Vector2(104 + (k % 4)*28 + sin(t + k)*5, 32 + (k/4)*14))
+			4:
+				for k in 40: box(Rect2(96 + (k % 20)*7, 30 + (k/20)*18, 5, 14), Color(["a83848","386898","388850","a87828"][k % 4]))
+			5:
+				for k in 5: box(Rect2(118 + k*18, 63, 12, 6), Color("e8a850"))
+			6:
+				for k in 5: draw_texture(tex["k%d" % [8,12,15,16,19][k]], Vector2(104 + k*24, 36))
+			8:
+				bed(62, 100, false)
+				box(Rect2(220, 110, 34, 22), Color("a83848"))
+	walker(6, ipos, hdir, hstep > 0)
 
 func walkable(p: Vector2) -> bool:
 	if Rect2(220, 236, 40, 68).has_point(p): return true    # pier
 	if not Rect2(12, 36, TOWN_W - 24, 210).has_point(p): return false
 	if Rect2(150, 224, 42, 14).has_point(p): return false   # fish stall
 	for spot in SPOTS:
-		# only the front of a house is solid, so you can walk behind it
-		if spot[2] != -1 and Rect2(spot[0].x - 36, spot[0].y - 22, 74, 20).has_point(p): return false
+		# houses are solid from the front and sides; only the strip behind them is free
+		if spot[2] != -1 and Rect2(spot[0].x - 38, spot[0].y - 40, 87 if spot[2] != 7 else 80, 41).has_point(p): return false
 	return true
 
 func facing(v: Vector2) -> String:
@@ -1041,6 +1208,8 @@ func _process(delta: float) -> void:
 	fx_step(minf(delta, 0.05))
 	if state == "dive": dive_step(minf(delta, 0.05))
 	elif state == "shore": hub_step(minf(delta, 0.05))
+	elif state == "inside": room_step(minf(delta, 0.05))
+	if state in ["shore","inside","dive"]: save.clock = fposmod(save.clock + delta / DAY_SECONDS, 1.0)
 	if save.tut >= 0: tut_step()
 	var diving := state == "dive" or state == "pause"
 	dark.visible = diving
@@ -1056,7 +1225,7 @@ func _process(delta: float) -> void:
 func dive_step(dt: float) -> void:
 	var d := input_dir()
 	var heavy := 1.0 - 0.4 * minf(1.0, float(load_weight()) / capacity())
-	vel = vel.lerp(d * (58.0 + save.fins * 7) * (1.3 if d.y < -0.3 else 1.0) * heavy * (0.75 if long_net() else 1.0), minf(1.0, dt*6))
+	vel = vel.lerp(d * (58.0 + save.fins * 7) * (1.2 if boost.get("soup", 0) else 1.0) * (1.3 if d.y < -0.3 else 1.0) * heavy * (0.75 if long_net() else 1.0), minf(1.0, dt*6))
 	if overload > 0:
 		overload -= dt
 		vel = Vector2(vel.x * 0.5, 45)
@@ -1331,9 +1500,9 @@ func draw_ground(cam_at: Vector2) -> void:
 			if (x*7 + y*13) % 112 == 0:
 				for k in [Vector2(3,9),Vector2(6,6),Vector2(9,9)]: draw_rect(Rect2(Vector2(x,y)+k, Vector2(2,3)), Color("388830"))
 	# paths: every border first, then every fill, so crossings join up
-	var paths := [Rect2(64,100,512,22), Rect2(228,100,24,146), Rect2(80,200,480,22), Rect2(388,100,22,122)]
+	var paths := [Rect2(64,101,912,22), Rect2(228,101,24,145), Rect2(80,201,896,22)]
 	for p in paths: draw_rect(p.grow(2), Color("b89858"))
-	var joins := [Vector2(240,111), Vector2(240,211), Vector2(399,111), Vector2(399,211)]
+	var joins := [Vector2(240,112), Vector2(240,212)]
 	for j in joins: draw_circle(j, 21, Color("b89858"))
 	for p in paths: draw_rect(p, Color("e8d090"))
 	for j in joins:
@@ -1363,8 +1532,8 @@ func draw_town(cam_at: Vector2, people: Array) -> void:
 	for spot in SPOTS:
 		if spot[2] != -1:
 			var door: Vector2 = spot[0]
-			var behind := state == "shore" and Rect2(door.x - 38, door.y - 68, 82, 46).has_point(hpos)
-			list.append([door.y, "house%d" % ROOFS.find(ROOFS[SPOTS.find(spot)]), door + Vector2(6, 0), 0.55 if behind else 1.0])
+			var behind := state == "shore" and Rect2(door.x - 40, door.y - 82, 92, 43).has_point(hpos)
+			list.append([door.y, "cabin" if spot[2] == 7 else "house%d" % SPOTS.find(spot), door + Vector2(6 if spot[2] != 7 else 0, 0), 0.5 if behind else 1.0])
 	for i in BUSHES.size(): list.append([BUSHES[i].y + 4, "bush", BUSHES[i] + Vector2(0, 6), 1.0])
 	for i in TOWN_W / 16: list.append([34.0, "tree", Vector2(8 + i*16, 36 + (i % 2) * 3), 1.0])
 	for i in 6:
@@ -1409,9 +1578,11 @@ func _draw() -> void:
 	if state == "shore":
 		var people: Array = walkers.map(func(w): return [w.c, w.p, w.d, w.v != Vector2.ZERO])
 		people.append([6, hpos, hdir, hstep > 0])
-		for spot in SPOTS:
-			if spot[2] in [0,1,2]: people.append([spot[2], spot[0] + Vector2(24, 6), "down", false])
 		draw_town(hub_cam(), people)
+		draw_set_transform(Vector2.ZERO)
+		return
+	if state == "inside":
+		draw_room()
 		draw_set_transform(Vector2.ZERO)
 		return
 	if state in ["intro","outro"]:
@@ -1420,7 +1591,7 @@ func _draw() -> void:
 		return
 	var diving := state == "dive" or state == "pause"
 	var c := cam() if diving else Vector2(80, 60 + (sin(t*0.15)+1) * 90)
-	if state in ["sort","shop","log","summary","aqua"]: c = Vector2(80, -112)
+	if state in ["sort","shop","log","summary","aqua","treats","decor"]: c = Vector2(80, -112)
 	draw_set_transform(-c)
 	if c.y < 0:
 		draw_rect(Rect2(0, c.y, WW, -c.y), Color("7ec8e8"))
@@ -1612,11 +1783,43 @@ func draw_screen() -> void:
 				rumble(0.6, 0.6, 0.3)
 				write_save())
 			btn(Rect2(236,155,68,13), "BACK", func(): set_state("menu"))
+		"inside":
+			text(SPOTS[room][1], 160, 8, Color("ffd850"), 2, true)
+			text("COINS %d" % save.coins, 4, 4)
+			btn(Rect2(276,4,40,13), "EXIT", leave)
+			if room_action() != "": btn(Rect2(100,146,120,16), room_action(), use_room)
+			if msg_t > 0:
+				panel(Rect2(20,100,280,13), Color("1a2038"))
+				text(msg, 160, 104, Color("ffe060"), 1, true)
+			if SPOTS[room][2] == 6 and msg_t <= 0: text("ONE-DIVE LUCKY THINGS SOLD HERE", 160, 24, Color.WHITE, 1, true)
+			text("WALK DOWN THROUGH THE DOOR TO LEAVE", 160, 172, Color("a8c0e0"), 1, true)
+		"treats", "decor":
+			panel(Rect2(30,8,260,164))
+			text("%s   COINS %d" % [SPOTS[room][1], save.coins], 160, 14, Color("ffd850"), 1, true)
+			if state == "treats":
+				var list: Array = TREATS[SPOTS[room][2]]
+				for i in list.size():
+					var it: Array = list[i]
+					btn(Rect2(44,28+i*24,232,20), "%s  %s  %s" % [it[1], it[3], "HAVE" if save[it[0]] else "$%d" % it[2]], buy_treat.bind(it))
+			else:
+				for i in DECOR.size():
+					btn(Rect2(44,26+i*16,232,13), "%s  %s" % [DECOR[i][0], "OWNED" if i in save.decor else "$%d" % DECOR[i][1]], buy_decor.bind(i))
+			if msg_t > 0: text(msg, 160, 141, Color("ffe060"), 1, true)
+			btn(Rect2(130,152,60,13), "BACK", func(): set_state("inside"))
 		"shore":
 			var at := hub_cam()
+			var dusk := night()
+			hud.draw_rect(Rect2(0, 0, W, H), Color(0.04, 0.05, 0.22, 0.6 * dusk))
+			if dusk > 0.3:
+				for spot in SPOTS:
+					if spot[2] in [-1, 11]: continue
+					for wx in [-22, 20]:
+						var lp: Vector2 = spot[0] - at + Vector2(wx + (6 if spot[2] != 7 else 0), -13)
+						hud.draw_rect(Rect2(lp - Vector2(6,5), Vector2(12,9)), Color(1.0, 0.85, 0.4, dusk * 0.8))
+			text("NIGHT" if dusk > 0.5 else ("EVENING" if dusk > 0.1 else "DAY"), 4, 26, Color("a8c0e0"))
 			for spot in SPOTS:
 				if spot[2] == -1: continue
-				var sp: Vector2 = spot[0] - at + Vector2(0, -44)
+				var sp: Vector2 = spot[0] - at + Vector2(0, -46)
 				if Rect2(20, 26, 280, 150).has_point(sp): text(spot[1], sp.x, sp.y, Color("ffe060"), 1, true)
 			text(title(save.level), 4, 4, Color("ffd850"), 2)
 			text("COINS %d   GOAL %d/%d" % [save.coins, save.progress, target()], 4, 17)
@@ -1627,7 +1830,7 @@ func draw_screen() -> void:
 			var spot = near_spot()
 			if secret != null: btn(Rect2(110,142,100,16), "SEARCH", interact)
 			elif spot != null:
-				var words: String = {-1: "PRESS X TO DIVE" if last_input != "touch" else "DIVE", 5: "FISH BREAD $40", 6: "LUCKY CHARM $60"}.get(spot[2], "ENTER " + spot[1])
+				var words: String = ("PRESS X TO DIVE" if last_input != "touch" else "DIVE") if spot[2] == -1 else ("KNOCK" if spot[2] == 11 else "ENTER " + spot[1])
 				btn(Rect2(100,142,120,16), words, interact)
 			if msg_t > 0:
 				panel(Rect2(20,30,280,13), Color("1a2038"))
@@ -1667,7 +1870,7 @@ func draw_screen() -> void:
 				for i in GUNS.size():
 					var own: bool = i in save.guns
 					btn(Rect2(164,56+i*22,142,18), "%s %s" % [GUNS[i][0], ("" if own else "$%d" % GUNS[i][1])], gun_button.bind(i), save.gun == i)
-			btn(Rect2(196,156,80,14), "BACK", func(): set_state("shore"))
+			btn(Rect2(196,156,80,14), "BACK", func(): set_state("inside"))
 		"aqua":
 			panel(Rect2(6,4,308,172), Color("14466a"))
 			text("AQUARIUM  %d/%d" % [save.aqua.size(), FISH.size()], 160, 9, Color("ffd850"), 1, true)
@@ -1680,19 +1883,7 @@ func draw_screen() -> void:
 					text(FISH[i][0], at.x, at.y+18, Color.WHITE, 1, true)
 				else:
 					text("? ? ?", at.x, at.y, Color("70a0c0"), 1, true)
-			btn(Rect2(130,157,60,13), "BACK", func(): set_state("shore"))
-		"shop":
-			panel(Rect2(6,4,308,172))
-			text("SHOP   COINS %d" % save.coins, 160, 9, Color("ffd850"), 1, true)
-			for i in UPS.size():
-				var u = UPS[i]
-				var full: bool = save[u[0]] >= u[3]
-				btn(Rect2(12,20+i*17,146,14), "%s %d  %s" % [u[1], save[u[0]], "MAX" if full else "$%d" % up_price(i)], buy.bind(i))
-			for i in GUNS.size():
-				var own: bool = i in save.guns
-				btn(Rect2(164,20+i*26,144,22), "%s %s" % [GUNS[i][0], ("" if own else str(GUNS[i][1]))], gun_button.bind(i), save.gun == i)
-			text("GOLD = EQUIPPED", 236, 128, Color("a8c0e0"), 1, true)
-			btn(Rect2(196,156,80,14), "BACK", func(): set_state("shore"))
+			btn(Rect2(130,157,60,13), "BACK", func(): set_state("inside"))
 		"log":
 			panel(Rect2(6,4,308,172))
 			text("LOGBOOK  %d/%d" % [save.log.size(), KINDS.size()], 160, 9, Color("ffd850"), 1, true)
@@ -1704,7 +1895,7 @@ func draw_screen() -> void:
 					text("%s - %s %d" % [KINDS[i][0], ["TREAS","SCRAP","JUNK"][KINDS[i][1]], KINDS[i][2]], x+14, y+1)
 				else:
 					text("? ? ?", x+14, y+1, Color("70809a"))
-			btn(Rect2(130,157,60,13), "BACK", func(): set_state("shore"))
+			btn(Rect2(130,157,60,13), "BACK", func(): set_state("inside"))
 		"sort":
 			panel(Rect2(8,4,304,172))
 			text("SORT YOUR HAUL    COINS %d" % save.coins, 160, 9, Color("ffd850"), 1, true)
@@ -1854,7 +2045,8 @@ func back() -> void:
 		"dive": set_state("pause")
 		"pause": set_state("dive")
 		"options","credits","help": set_state("menu")
-		"shop","log","aqua": set_state("shore")
+		"shop","log","aqua","treats","decor": set_state("inside")
+		"inside": leave()
 		"shore": set_state("menu")
 
 var stick_held := [false, false]
@@ -1872,7 +2064,7 @@ func _input(ev: InputEvent) -> void:
 			return
 	if ev is InputEventScreenTouch or ev is InputEventScreenDrag:
 		last_input = "touch"
-		if state in ["dive","shore"]: dive_touch(ev)
+		if state in ["dive","shore","inside"]: dive_touch(ev)
 	elif ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION:
 		last_input = "mouse"
 		mouse_aim = true
@@ -1892,6 +2084,8 @@ func _input(ev: InputEvent) -> void:
 		elif state == "dive":
 			if k == save.keys[5]: cut()
 			elif k == KEY_T: tut_set(-1)
+		elif state == "inside":
+			if k in [KEY_SPACE, KEY_ENTER, KEY_E, KEY_X]: use_room()
 		elif state == "shore":
 			if k in [KEY_SPACE, KEY_ENTER, KEY_E] or (k == KEY_X and near_spot() != null): interact()
 		elif state == "sort" and k in [KEY_Q, KEY_W, KEY_UP]: nav(Vector2.UP)
@@ -1910,6 +2104,9 @@ func _input(ev: InputEvent) -> void:
 		elif state == "dive":
 			if b == save.pad[5]: cut()
 			elif b == JOY_BUTTON_BACK: tut_set(-1)
+		elif state == "inside":
+			if b in [JOY_BUTTON_A, JOY_BUTTON_X]: use_room()
+			elif b == JOY_BUTTON_B: leave()
 		elif state == "shore":
 			if b == JOY_BUTTON_A or (b == JOY_BUTTON_X and near_spot() != null): interact()
 			elif b == JOY_BUTTON_B: back()
@@ -1921,7 +2118,7 @@ func _input(ev: InputEvent) -> void:
 		elif b >= JOY_BUTTON_DPAD_UP and b <= JOY_BUTTON_DPAD_RIGHT and Time.get_ticks_msec() - nav_at > 180:
 			nav_at = Time.get_ticks_msec()
 			nav([Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT][b - JOY_BUTTON_DPAD_UP])
-	elif ev is InputEventJoypadMotion and not state in ["dive","shore"] and ev.axis <= JOY_AXIS_LEFT_Y:
+	elif ev is InputEventJoypadMotion and not state in ["dive","shore","inside"] and ev.axis <= JOY_AXIS_LEFT_Y:
 		if absf(ev.axis_value) > 0.6 and not stick_held[ev.axis] and Time.get_ticks_msec() - nav_at > 250:
 			stick_held[ev.axis] = true
 			nav_at = Time.get_ticks_msec()
@@ -1934,7 +2131,7 @@ func dive_touch(ev: InputEvent) -> void:
 	var p: Vector2 = ev.position
 	if ev is InputEventScreenDrag:
 		if ev.index == touch_move: touch_vec = p - touch_from
-	elif ev.pressed and state == "shore":
+	elif ev.pressed and state in ["shore","inside"]:
 		touch_move = ev.index
 		touch_from = p
 		touch_vec = Vector2.ZERO
@@ -1953,6 +2150,10 @@ func dive_touch(ev: InputEvent) -> void:
 		if ev.index == touch_long: touch_long = -1
 
 # ---------- checks ----------
+func draw_probe(i: int) -> void:
+	room = i
+	queue_redraw()
+
 func self_test() -> void:
 	save.tut = -1
 	var sq: Array = []
@@ -2001,8 +2202,20 @@ func self_test() -> void:
 	start_dive(); air = 0.01; dive_step(0.05)
 	ok = ok and state == "outro" and mood == 0
 	set_state("shore"); hpos = SPOTS[2][0]; interact()
-	ok = ok and walkable(Vector2(240,284)) and walkable(Vector2(240,120)) and walkable(Vector2(80,60)) and not walkable(Vector2(80,90)) and not walkable(Vector2(100,290))
+	ok = ok and walkable(Vector2(240,284)) and walkable(Vector2(240,120)) and walkable(Vector2(80,55)) and not walkable(Vector2(80,90)) and not walkable(Vector2(100,290))
+	ok = ok and state == "inside" and room == 2
+	ipos = Vector2(160, 92); use_room()
 	ok = ok and state == "shop" and shop_id == 0
+	back(); ok = ok and state == "inside"; leave()
+	ok = ok and walkable(Vector2(80,50)) and not walkable(Vector2(44,90)) and not walkable(Vector2(118,80))
+	save.coins = 1000; save.decor = []; buy_decor(4); enter(8); ipos = Vector2(78, 100); save.clock = 0.0; use_room()
+	ok = ok and save.decor == [4] and save.rested == 1 and night() < 0.5
+	buy_treat(TREATS[5][2]); wanted = {}; start_dive()
+	ok = ok and capacity() == 16 + save.bag * 5 + 6 and air == max_air() + 25 and save.cake == 0
+	boost = {}
+	for i in SPOTS.size():
+		if SPOTS[i][2] in [-1, 11]: continue
+		enter(i); ipos = Vector2(78, 100) if SPOTS[i][2] == 7 else Vector2(160, 92); use_room(); draw_probe(i)
 	save.eggs = []; save.coins = 0; hpos = EGGS[0][0]; set_state("shore"); interact(); interact()
 	ok = ok and save.coins == 150 and save.eggs == [0]
 	set_state("pause"); ok = ok and music.stream_paused
@@ -2038,16 +2251,20 @@ func self_test() -> void:
 func screenshots() -> void:
 	save.seen = true
 	save.tut = -1
-	for s in ["shore","intro","dive"]:
+	for s in ["shore","home","bake"]:
 		if s == "aqua": save.aqua = [0,1,2,3,4,6,7]
 		if s == "shore":
 			save.tut = -1
-			hpos = Vector2(240, 130)
+			hpos = Vector2(720, 130)
+			save.clock = 0.0
 		if s == "intro":
 			make_list()
 			page = 1
 			scene_t = 2.0
-		if s == "outro": mood = 2
+		if s == "home":
+			save.decor = [0,1,2,3,4,5,6]
+			enter(8)
+		if s == "bake": enter(6)
 		if s == "shop": shop_line = GREET[0][0]
 		if s == "dive":
 			start_dive()
@@ -2060,7 +2277,7 @@ func screenshots() -> void:
 			haul = [{"k":12,"s":0,"memory":false,"clean":true},{"k":1,"s":1,"memory":false},{"k":3,"s":2,"memory":false}]
 			sel = 0
 			set_state(s)
-		else: set_state(s)
+		elif not s in ["home","bake"]: set_state(s)
 		if s == "intro": scene_t = 2.0
 		await get_tree().create_timer(0.3).timeout
 		await RenderingServer.frame_post_draw

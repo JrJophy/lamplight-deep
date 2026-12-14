@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1797243981|2998206';
+const CACHE_VERSION = '1797244475|2186609';
 /** @type {string} */
 const CACHE_PREFIX = 'Lamplight Deep-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;

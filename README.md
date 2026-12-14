@@ -18,5 +18,7 @@ Sprites live in `assets/sprites.png` (our own art). Edit it to reskin, or rebuil
 
 Search the bushes and corners of town for hidden coins.
 
+Every building can be entered: shops, bakery (food boosts), curios, home store, your own house (bed and furniture) and two neighbours. Day turns to night; sleep to skip ahead.
+
 Built with Godot 4.8 (MIT). Art and music are generated in code (`main.gd`).
 Check: `godot --headless -- --test`
