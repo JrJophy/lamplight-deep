@@ -30,6 +30,7 @@ const CAST := {
 	202: ["MIRA THE BRIDE", true, "784020", "long", "f4f0f8", "d8d0e0", {"hat": "veil"}],
 	203: ["DOCTOR VELL", false, "282830", "short", "e8ecf4", "303858", {"glasses": true}],
 	204: ["CHEF MOSS", false, "386838", "spiky", "f0e8e0", "303030", {"hat": "chef"}],
+	400: ["BANKER ODO", false, "505868", "bald", "283850", "202830", {"glasses": true}],
 	300: ["NIA", true, "1c2038", "long", "8a58c8", "3a2860", {"hat": "bandana", "hat_col": "58c890"}]}
 
 static func look(id: int) -> Dictionary:

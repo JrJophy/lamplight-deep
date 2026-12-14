@@ -9,6 +9,10 @@ const CROPS := {"carrot": [4, 16, 2, "f08830"], "potato": [6, 24, 3, "c8a060"], 
 const ANIMALS := {"cow": [150, "milk", 1], "goat": [120, "goat milk", 1], "pig": [100, "pig", 5], "hen": [30, "egg", 1], "hive": [140, "honey", 2]}
 const VALUE := {"carrot": 16, "potato": 24, "tomato": 32, "cabbage": 48, "milk": 25, "goat milk": 18, "egg": 8, "honey": 60, "wax": 15, "cheese": 55, "meat": 300, "pig": 220}
 const LOG_PRICE := 8
+const BANK := 18
+# borrow, pay back
+const LOANS := [[200, 240], [500, 600], [1000, 1200]]
+const LOAN_DAYS := 7
 const MC := preload("res://mc.gd")
 const NPCS := preload("res://npcs.gd")
 const PATHS := ["fisher", "farmer", "rancher", "woodcutter"]
@@ -175,7 +179,7 @@ func new_farm() -> void:
 	for i in PLOTS: plots.append({"owned": false, "soil": 0, "crop": "", "age": 0.0, "wet": false, "fert": false})
 	f = {"paths": [], "day": 1, "barn": {}, "plots": plots, "seeds": {}, "fert": 0, "tools": {"hoe": 30, "can": 40, "sickle": 30, "hammer": 10, "axe": 40},
 		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0},
-		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}}
+		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}, "loan": {}, "notice": "", "ban": 0}
 
 func load_farm() -> void:
 	if testing() or not FileAccess.file_exists(farm_file(slot)): return
@@ -230,6 +234,7 @@ func clock_text() -> String:
 func new_day() -> void:
 	f.day = int(f.day) + 1
 	f.today = {}
+	loan_day()
 	f.sold = {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0}
 	var rain := season() == 1
 	for p in f.plots:
@@ -412,6 +417,9 @@ func farm_action() -> String:
 	return ""
 
 func interact() -> void:
+	if f.notice != "":
+		f.notice = ""
+		return write_save()
 	var what := farm_action()
 	if what == "":
 		if hpos.y < 8: return
@@ -617,6 +625,9 @@ func asleep() -> bool: return save.clock >= 23.0 / 24 or save.clock < 0.25
 
 func enter(i: int) -> void:
 	if asleep() and SPOTS[i][2] != 7: return say("THEY ARE ASLEEP. COME BACK AFTER 06:00.")
+	if SPOTS[i][2] == BANK:
+		play("click")
+		return set_state("bank")
 	super.enter(i)
 
 func home_of(p: Vector2) -> Vector2:
@@ -627,6 +638,95 @@ func home_of(p: Vector2) -> Vector2:
 			far = p.distance_to(s[0])
 			best = s[0] + Vector2(0, 4)
 	return best
+
+# ---------- the bank ----------
+func borrow(i: int) -> void:
+	if not f.loan.is_empty() or int(f.day) < int(f.ban): return
+	save.coins += LOANS[i][0]
+	f.loan = {"owed": LOANS[i][1], "due": int(f.day) + LOAN_DAYS}
+	play("coin")
+	write_save()
+
+func repay(n: int) -> void:
+	if f.loan.is_empty(): return
+	n = mini(n, mini(save.coins, int(f.loan.owed)))
+	if n <= 0: return say("YOU HAVE NO COINS TO PAY WITH.")
+	save.coins -= n
+	f.loan.owed = int(f.loan.owed) - n
+	if f.loan.owed <= 0:
+		f.loan = {}
+		say("LOAN PAID OFF. WELL DONE.")
+		play("win")
+	else: play("coin")
+	write_save()
+
+func loan_day() -> void:
+	if f.loan.is_empty(): return
+	if int(f.day) == int(f.loan.due):
+		f.notice = "THE BANK: PAY %d COINS TODAY, OR WE TAKE YOUR THINGS." % int(f.loan.owed)
+	elif int(f.day) > int(f.loan.due): seize()
+
+# coins, then goods, animals, horse, wagon and land. never tools, boat, net or home.
+func seize() -> void:
+	var debt := int(f.loan.owed)
+	var taken: Array = []
+	var cash := mini(save.coins, debt)
+	save.coins -= cash
+	debt -= cash
+	if cash > 0: taken.append("%d COINS" % cash)
+	var goods := 0
+	for item in VALUE:
+		while debt > 0 and have(item) > 0:
+			f.barn[item] = have(item) - 1
+			debt -= VALUE[item]
+			goods += 1
+	if goods > 0: taken.append("BARN GOODS: %d" % goods)
+	var beasts := 0
+	while debt > 0 and not f.animals.is_empty():
+		debt -= ANIMALS[f.animals.pop_back().kind][0] / 2
+		beasts += 1
+	if beasts > 0: taken.append("ANIMALS: %d" % beasts)
+	if debt > 0 and int(f.horse) > 0:
+		f.horse = 0
+		debt -= 125
+		taken.append("YOUR HORSE")
+	while debt > 0 and int(f.wagon) > 0:
+		f.wagon = int(f.wagon) - 1
+		debt -= [75, 150, 250][int(f.wagon)]
+		if not "YOUR WAGON" in taken: taken.append("YOUR WAGON")
+	var land := 0
+	for i in range(f.plots.size() - 1, -1, -1):
+		var p: Dictionary = f.plots[i]
+		if debt <= 0 or not p.owned: continue
+		p.owned = false
+		p.crop = ""
+		p.soil = 0
+		debt -= 30
+		land += 1
+	if land > 0: taken.append("FIELD PLOTS: %d" % land)
+	# selling above the debt is paid back to you
+	save.coins += maxi(0, -debt)
+	f.loan = {}
+	f.ban = int(f.day) + LOAN_DAYS
+	f.notice = "THE BANK SEIZED " + (", ".join(taken) if taken else "NOTHING, YOU HAD NOTHING") + "."
+	play("bad")
+
+func bank_screen() -> void:
+	panel(Rect2(8, 8, 304, 164))
+	hud.draw_texture_rect(npc_frame(400, "talk", "down", int(t * 4) % 4), Rect2(14, 12, 48, 48), false)
+	text("THE BANK   COINS %d" % save.coins, 170, 16, Color("ffd850"), 1, true)
+	if not f.loan.is_empty():
+		para("YOU OWE %d. PAY BY THE END OF DAY %d (TODAY IS DAY %d)." % [int(f.loan.owed), int(f.loan.due), int(f.day)], 180, 32, 36)
+		para("IF YOU DO NOT, WE SEIZE COINS, GOODS, ANIMALS, HORSE, WAGON AND LAND.", 160, 66, 44)
+		btn(Rect2(70, 100, 80, 16), "PAY 100", repay.bind(100))
+		btn(Rect2(170, 100, 80, 16), "PAY ALL", repay.bind(int(f.loan.owed)))
+	elif int(f.day) < int(f.ban):
+		para("NO NEW LOANS FOR YOU UNTIL DAY %d." % int(f.ban), 160, 70, 40)
+	else:
+		para("BORROW NOW, PAY BACK IN %d DAYS. MISS IT AND WE SEIZE YOUR THINGS." % LOAN_DAYS, 180, 32, 36)
+		for i in LOANS.size():
+			btn(Rect2(70, 70 + i * 22, 180, 16), "BORROW %d - PAY BACK %d" % LOANS[i], borrow.bind(i))
+	btn(Rect2(130, 148, 60, 14), "LEAVE", back)
 
 # ---------- friends ----------
 func hearts(id: int) -> int: return mini(5, int(f.hearts.get(str(id), 0)) / 10)
@@ -1237,7 +1337,7 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO)
 		draw_rect(Rect2(0, 0, W, H), Color("182048"))
 		return
-	if state == "friend":
+	if state in ["friend", "bank"]:
 		draw_set_transform(Vector2.ZERO)
 		draw_rect(Rect2(0, 0, W, H), Color("2c5848"))
 		return
@@ -1315,6 +1415,7 @@ func clock_face() -> void:
 func draw_screen() -> void:
 	match state:
 		"friend": friend_screen()
+		"bank": bank_screen()
 		"who":
 			panel(Rect2(20, 10, 280, 160))
 			text("WHO ARE YOU?", 160, 18, Color("ffd850"), 2, true)
@@ -1427,6 +1528,12 @@ func draw_screen() -> void:
 				if pal != null and near_secret() == null and near_spot() == null and farm_action() == "":
 					btn(Rect2(100, 142, 120, 16), "TALK TO " + NPCS.CAST[pal.c][0], interact)
 				night_life()
+				if f.notice != "":
+					panel(Rect2(40, 52, 240, 64), Color("4a2030"))
+					para(f.notice, 160, 60, 36)
+					btn(Rect2(130, 98, 60, 13), "OK", func():
+						f.notice = ""
+						write_save())
 				clock_face()
 				minimap()
 				if has_path("woodcutter"): text("LOGS %d/%d" % [f.logs, log_room()], 40, 57 + 8 * f.paths.size(), Color("e8c080"), 1, true)
@@ -1589,7 +1696,7 @@ func back() -> void:
 	match state:
 		"help": set_state(help_from)
 		"saves": set_state("menu")
-		"ranch", "barn", "paths", "friend": set_state("shore")
+		"ranch", "barn", "paths", "friend", "bank": set_state("shore")
 		"store": set_state("inside")
 		_: super.back()
 
@@ -1625,7 +1732,7 @@ func _input(ev: InputEvent) -> void:
 			return call_help()
 		if not state in ["menu", "shore", "inside", "dive", "pause", "sort"] and ((key and ev.physical_keycode == KEY_X) or (pad and ev.button_index == JOY_BUTTON_X)):
 			return close_screen()
-	if state in ["ranch", "barn", "store", "saves", "paths", "friend"] and ((ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_ESCAPE) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_B)):
+	if state in ["ranch", "barn", "store", "saves", "paths", "friend", "bank"] and ((ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_ESCAPE) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_B)):
 		return set_state("inside" if state == "store" else ("menu" if state == "saves" else "shore"))
 	super._input(ev)
 
@@ -1687,7 +1794,7 @@ func farm_test() -> void:
 	fail("OUT OF AIR. HAUL LOST."); ok = ok and stowed.is_empty() and haul.is_empty()
 	# furniture is solid, doors open by walking up, every room draws
 	for i in SPOTS.size():
-		if SPOTS[i][2] in [-1, 11]: continue
+		if SPOTS[i][2] in [-1, 11, BANK]: continue
 		enter(i)
 		for o in FURN.get(SPOTS[i][2], []): ok = ok and solid_in_room(Vector2(o[1] + o[3]/2, o[2] + o[4]/2))
 		ok = ok and not solid_in_room(Vector2(160, 92)) and not solid_in_room(Vector2(160, 150))
@@ -1749,14 +1856,14 @@ func farm_test() -> void:
 	wear_look("female"); set_state("shore"); ok = ok and state != "who"
 	# every NPC in town has a look and all their animations draw
 	for i in SPOTS.size():
-		if not SPOTS[i][2] in [-1, 7, 11]: ok = ok and NPCS.CAST.has(100 + SPOTS[i][2])
+		if not SPOTS[i][2] in [-1, 7, 11, BANK]: ok = ok and NPCS.CAST.has(100 + SPOTS[i][2])
 	for i in BUYERS.size(): ok = ok and NPCS.CAST.has(200 + i)
 	for id in NPCS.CAST:
 		for anim in MC.NPC_ANIMS:
 			for dir in (["side"] if anim in MC.SIDE_ONLY else ["down", "up", "side"]):
 				for i in MC.ANIMS[anim]: ok = ok and npc_frame(id, anim, dir, i).get_image().get_used_rect().has_area()
 	for i in SPOTS.size():
-		if SPOTS[i][2] in [-1, 11]: continue
+		if SPOTS[i][2] in [-1, 11, BANK]: continue
 		save.clock = 0.5; enter(i); await get_tree().process_frame
 	# routines: every spot can be stood on, and an on-screen villager gets there
 	set_state("shore")
@@ -1781,6 +1888,23 @@ func farm_test() -> void:
 	await get_tree().process_frame
 	f.hearts = {}; buy_bread(); help_friend(); ok = ok and int(f.story["1"]) == 1
 	back(); ok = ok and state == "shore"
+	# the bank: borrow, repay, and seizure when the day passes
+	f.loan = {}; f.ban = 0; f.owed = 0; f.day = 1; save.coins = 0
+	borrow(0); ok = ok and save.coins == 200 and int(f.loan.owed) == 240 and int(f.loan.due) == 8
+	borrow(1); ok = ok and save.coins == 200
+	repay(100); ok = ok and save.coins == 100 and int(f.loan.owed) == 140
+	save.coins = 500; repay(999); ok = ok and f.loan.is_empty() and save.coins == 360
+	borrow(0); save.coins = 0; f.barn = {"egg": 2}; f.animals = []; add_animal("cow"); add_animal("cow"); f.horse = 1
+	f.day = int(f.loan.due); loan_day(); ok = ok and f.notice != "" and not f.loan.is_empty()
+	f.day += 1; loan_day()
+	ok = ok and f.loan.is_empty() and have("egg") == 0 and f.animals.is_empty() and f.horse == 0 and int(f.ban) > int(f.day)
+	borrow(0); ok = ok and f.loan.is_empty()
+	for i in SPOTS.size():
+		if SPOTS[i][2] != BANK: continue
+		save.clock = 0.5; set_state("shore"); interact(); ok = ok and f.notice == ""; enter(i); ok = ok and state == "bank"
+		await get_tree().process_frame
+		f.ban = 0; borrow(2); await get_tree().process_frame
+		back(); ok = ok and state == "shore"
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 
