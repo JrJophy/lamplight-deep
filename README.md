@@ -1,0 +1,14 @@
+# Lamplight Deep
+A town sank under the sea. Dive with a headlamp and a rope net, bring up crusted finds, and sort them on shore.
+
+**Play (phone or PC browser):** https://jrjophy.github.io/lamplight-deep/
+On a phone, open the link, turn sideways and use "Add to Home screen".
+
+| | Swim | Aim lamp | Net | Cut load | Pause |
+|---|---|---|---|---|---|
+| PC | WASD | mouse | hold click / Space | C | Esc |
+| Controller | left stick | right stick | hold A | B | Start |
+| Phone | drag | follows swim | always out | CUT button | II |
+
+Built with Godot 4.8 (MIT). Art and music are generated in code (`main.gd`).
+Check: `godot --headless -- --test`

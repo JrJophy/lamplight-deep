@@ -1,0 +1,1094 @@
+extends Node2D
+# Lamplight Deep. World is drawn here, darkness is a shader, HUD/menus are drawn by `hud`.
+
+const W := 320
+const H := 180
+const WW := 480
+const INK := Color("16101f")
+const FONT := {"A":"25755","B":"65656","C":"34443","D":"65556","E":"74647","F":"74644","G":"34553","H":"55755","I":"72227","J":"11152","K":"55655","L":"44447","M":"57755","N":"65555","O":"25552","P":"65644","Q":"25563","R":"65655","S":"34216","T":"72222","U":"55557","V":"55552","W":"55775","X":"55255","Y":"55222","Z":"71247","0":"75557","1":"26227","2":"61247","3":"71316","4":"55711","5":"74716","6":"34757","7":"71222","8":"75757","9":"75716",".":"00002",",":"00024","!":"22202","?":"61202",":":"02020","-":"00700","+":"02720","/":"11244","'":"22000","(":"12221",")":"42224","%":"51245","$":"36736",">":"42124","<":"12421","=":"07070"}
+
+# name, crate(0 treasure,1 scrap,2 junk), value, weight, min district depth 0..1, clue, shape, colour
+const KINDS := [
+	["TIN CUP",1,8,2,0.0,"THIN, DENTED, RINGS WHEN TAPPED",0,"9aa3ad"],
+	["OLD BOOT",2,0,3,0.0,"SOFT, SOGGY, SMELLS AWFUL",1,"6b4a33"],
+	["BRICK CHUNK",2,0,5,0.0,"ROUGH RED CLAY ALL THE WAY IN",2,"a4523f"],
+	["COPPER PIPE",1,14,4,0.0,"GREEN CRUST, ORANGE UNDERNEATH",3,"c4763a"],
+	["SILVER SPOON",0,30,1,0.0,"BRIGHT, WITH A STAMPED LION MARK",3,"e4ecf4"],
+	["TIN SPOON",1,4,1,0.0,"DULL, NO MARK, BENDS EASILY",3,"a8b0b8"],
+	["BRASS BELL",1,24,6,0.15,"YELLOW METAL, CRACKED DOWN ONE SIDE",4,"b8962f"],
+	["GLASS BEAD",2,0,1,0.15,"SHINY BUT LIGHT, TINY BUBBLES INSIDE",5,"58d0b0"],
+	["PEARL BROOCH",0,70,1,0.2,"COOL, HEAVY SHINE, FINE HAND WORK",5,"f4e8f0"],
+	["IRON ANCHOR",1,45,14,0.25,"BLACK IRON, VERY HEAVY",6,"4a5260"],
+	["CLAY POT",2,0,6,0.2,"PLAIN, CHIPPED, FACTORY SEAM",0,"b0764e"],
+	["PAINTED VASE",0,90,6,0.3,"HAND BRUSHED BLUE, A SIGNATURE BELOW",0,"5a86d0"],
+	["GOLD RING",0,120,1,0.35,"WARM YELLOW EVERYWHERE, STAMPED 22",7,"ffd03a"],
+	["GILT RING",2,0,1,0.35,"YELLOW FLAKES OFF, GREY UNDERNEATH",7,"d8b850"],
+	["STONE HEAD",1,20,12,0.4,"SMOOTH GREY STONE, NOSE MISSING",2,"8a92a0"],
+	["MUSIC BOX",0,160,4,0.5,"TINY GEARS STILL CLICK INSIDE",8,"a86040"],
+	["JADE FIGURE",0,220,3,0.6,"DEEP GREEN, COLD, NO BUBBLES",9,"3cae6c"],
+	["GOLD IDOL",0,380,8,0.75,"SOLID, VERY WARM YELLOW, NO FLAKES",9,"ffc821"],
+	["PAINTED IDOL",2,0,3,0.6,"WEIGHS TOO LITTLE, WOOD SHOWS",9,"e0b040"],
+	["CROWN JEWEL",0,600,2,0.85,"RED FIRE DEEP INSIDE, ROYAL CUT",5,"ff3a5a"],
+]
+const DISTRICTS := ["MARKET ROW","CHAPEL STEPS","SCHOOL LANE","CLOCK SQUARE","MAYOR'S HILL"]
+const MEMORIES := [
+	"THE MARKET WAS LOUD THAT MORNING. NOBODY NOTICED THE WELLS WERE SALTY.",
+	"THE CHAPEL BELL RANG BY ITSELF. THE GROUND WAS ALREADY MOVING.",
+	"A CHILD DREW THE SEA STANDING TALLER THAN THE CLOCK TOWER.",
+	"THE CLOCK STOPPED AT NINE. THE LAMP KEEPER STAYED AT HER POST.",
+	"THE MAYOR SOLD THE SEA WALL STONES FOR GOLD. THEN THE TIDE CAME.",
+]
+# name, price, shots per second, damage, range, pellets
+const GUNS := [["SPEARGUN",0,1.0,1,62,1],["TWIN HARPOON",250,2.2,1,70,1],["SCATTER GUN",700,1.3,1,52,5],["SHOCK LANCE",1800,1.6,5,86,1]]
+# key, label, base price, max
+const UPS := [["tank","AIR TANK",60,12],["fins","FINS",70,8],["net","NET SIZE",80,10],["bag","NET STRENGTH",90,12],["lamp","LAMP",60,8],["dmg","GUN DAMAGE",110,10],["rate","FIRE RATE",110,8],["range","GUN RANGE",90,8]]
+const ACTIONS := ["up","down","left","right","net","cut","pause"]
+const DEF_KEYS := [KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_C,KEY_ESCAPE]
+const DEF_PAD := [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_START]
+
+var save := {}
+var state := "menu"
+var t := 0.0
+var hud: Node2D
+var dark: ColorRect
+var music: AudioStreamPlayer
+var sfx: Array = []
+var snd := {}
+var songs := {}
+var tex := {}
+var bg: ImageTexture
+var buttons: Array = []
+var focus := 0
+var rebinding := -1
+var rebind_pad := false
+var last_input := "mouse"
+
+# dive
+var pos := Vector2.ZERO
+var vel := Vector2.ZERO
+var face := Vector2.RIGHT
+var air := 60.0
+var depth := 1200.0
+var items: Array = []
+var haul: Array = []
+var enemies: Array = []
+var shots: Array = []
+var bubbles: Array = []
+var rope: Array = []
+var netting := false
+var overload := 0.0
+var fire_cd := 0.0
+var spawn_cd := 3.0
+var hurt := 0.0
+var msg := ""
+var msg_t := 0.0
+var touch_move := -1
+var touch_from := Vector2.ZERO
+var touch_vec := Vector2.ZERO
+var mouse_aim := false
+var mouse_net := false
+# sorting
+var sel := 0
+var crate := 0
+var earned := 0
+var result := ""
+var story := ""
+var story_next := "shore"
+
+func _ready() -> void:
+	randomize()
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	load_game()
+	make_art()
+	make_audio()
+	var cl := CanvasLayer.new()
+	add_child(cl)
+	dark = ColorRect.new()
+	dark.size = Vector2(W, H)
+	dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+uniform vec2 p; uniform vec2 dir; uniform float reach; uniform float depth_dark;
+void fragment(){
+	vec2 px = floor(UV*vec2(320.0,180.0)/2.0)*2.0+1.0; vec2 d = px-p; float l = length(d);
+	float cone = smoothstep(0.78,0.9,dot(d/max(l,0.001),dir))*(1.0-smoothstep(reach*0.7,reach,l));
+	float near = 1.0-smoothstep(10.0,26.0,l);
+	float lit = max(cone,near);
+	lit = floor(lit*4.0+mod(floor(px.x/2.0)+floor(px.y/2.0),2.0)*0.5)/4.0;
+	COLOR = vec4(mix(vec3(0.008,0.015,0.04),vec3(1.0,0.82,0.4),lit*0.9), mix(depth_dark,0.1,clamp(lit,0.0,1.0)));
+}"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	dark.material = m
+	cl.add_child(dark)
+	var cl2 := CanvasLayer.new()
+	cl2.layer = 2
+	add_child(cl2)
+	hud = Node2D.new()
+	hud.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	hud.draw.connect(draw_hud)
+	cl2.add_child(hud)
+	make_world()
+	set_state("menu")
+	var args := OS.get_cmdline_user_args()
+	if "--test" in args: self_test()
+	elif "--shots" in args: screenshots()
+
+# ---------- save ----------
+func load_game() -> void:
+	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0}
+	if FileAccess.file_exists("user://save.json"):
+		var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
+		if d is Dictionary:
+			for k in d:
+				if save.has(k) and (typeof(d[k]) == typeof(save[k]) or (d[k] is float and save[k] is int)):
+					save[k] = d[k]
+	for k in ["coins","level","progress","tank","fins","net","bag","lamp","dmg","rate","range","gun","dives"]:
+		save[k] = int(save[k])
+	for k in ["guns","log","keys","pad"]:
+		save[k] = save[k].map(func(v): return int(v))
+
+func write_save() -> void:
+	if "--test" in OS.get_cmdline_user_args() or "--shots" in OS.get_cmdline_user_args(): return
+	var f := FileAccess.open("user://save.json", FileAccess.WRITE)
+	if f: f.store_string(JSON.stringify(save))
+
+# ---------- art ----------
+func sprite(rows: Array, pal: Dictionary) -> ImageTexture:
+	var w: int = rows[0].length() + 2
+	var img := Image.create(w, rows.size() + 2, false, Image.FORMAT_RGBA8)
+	for y in rows.size():
+		for x in rows[y].length():
+			if pal.has(rows[y][x]):
+				for o in [Vector2i(0,1),Vector2i(2,1),Vector2i(1,0),Vector2i(1,2)]:
+					if img.get_pixel(x+o.x, y+o.y).a == 0: img.set_pixel(x+o.x, y+o.y, INK)
+	for y in rows.size():
+		for x in rows[y].length():
+			if pal.has(rows[y][x]): img.set_pixel(x+1, y+1, Color(pal[rows[y][x]]))
+	return ImageTexture.create_from_image(img)
+
+func make_art() -> void:
+	var p := {"h":"c8862c","H":"f0bc50","L":"8890a4","y":"fff6a8","s":"f0b48a","w":"ffffff","E":"2a6ac8","t":"8c96a8","T":"d4dcea","O":"d8702c","o":"9a4420","b":"2c5a86","f":"30c0b0"}
+	var top := [".......hhhhh......","......hHHhhhh.....",".....hhhhhhhLy....",".....hhsssssLY....",".tt..hssswEs......","tTt..hssssss......","tTtt..oooss.......","tTtOOOOOOOss......","tttOoOOOoossss....",".bbOOOOOOo........"]
+	tex.diver0 = sprite(top + ["..bbbbbboo........",".fbb...bbb........","ff......bbb.......","f.........ff......"], p)
+	tex.diver1 = sprite(top + ["..bbbbbboo........","..bbb.bbb.........",".fbb...bb.........","fff....fff........"], p)
+	tex.piranha = sprite(["...rrr....","..rrrrr..r","rrwrrrrrrr","rrrrrrrrr.","wrwrrrr.rr","..yyyy...."], {"r":"c8484c","w":"ffffff","y":"e8a050"})
+	tex.eel = sprite(["..gg..............","ggygggg.......ggg.","gwwggggggg..ggggg.",".....ggggggggg....","........ggggg....."], {"g":"6a9a3a","y":"ffe040","w":"ffffff"})
+	tex.angler = sprite(["..yy..........","..y...........","...b..bbbbb...","....bbbbbbbb.b","..bbybbbbbbbbb","..bbbbbbbbbbbb","..wwwbbbbbbb..","..bbbbbbbbb.bb","...wwwbbbb....","....bbbbb....."], {"b":"5a3a70","y":"c8ffb0","w":"eee8d8"})
+	tex.shark = sprite(["..............gg..........",".............ggg..........","......gggggggggggg......gg","...gggggggggggggggggg..gg.",".gggKgggggggggggggggggggg.","gggggggg.g.gggggggggggg...",".wwwwwwwwwwwwwwwwwwgg.ggg.","..wwwwwwwwwwwwwwww.....gg.","........gggg.............."], {"g":"647a94","w":"d8e0ec","K":"101018"})
+	# crusted lumps: what is inside stays hidden
+	var lumps := [["..11111...",".1222231..","122233311.","1222313111","1111111111",".11133111."],["....111...","..1122311.",".12223331.","1221111111","111111111.",".11..111.."],[".111..11..","1223111231","1223111111","1111133111",".11111111.","...1111..."]]
+	for i in 3:
+		tex["lump%d" % i] = sprite(lumps[i], {"1":["565048","44524e","5e463a"][i],"2":["736a5c","5c6e66","7c5e4a"][i],"3":"4f8c46"})
+	var shapes := [["..1111..",".122221.","..1111..",".111111.",".121111.",".111111.","..1111.."],["..111...","..121...","..111...","..111...","..11111.",".1111111",".1111111"],[".11111..","12211111","12111111","11111111","11111111",".111111."],["1.......","111.....",".121....","..111...","...111..","....1111",".....111"],["...11...","..1221..","..1211..",".111111.",".111111.","11111111","...11..."],["........","..1111..",".122111.",".121111.",".111111.","..1111..","........"],["...11...","..1111..","...11...","...11...","1..11..1","11.11.11",".111111."],["..1221..",".1....1.","1......1","1......1","1......1",".1....1.","..1111.."],["11111111","12222221","11111111","1111111.","111..111","11111111",".1....1."],["..111...","..121...","...1....",".11111..","1.111.1.","..111...",".11111.."]]
+	for i in KINDS.size():
+		var c := Color(KINDS[i][7])
+		tex["k%d" % i] = sprite(shapes[KINDS[i][6]], {"1":c.to_html(false),"2":c.lightened(0.5).to_html(false)})
+
+func block(img: Image, r: Rect2i, c: Color) -> void:
+	img.fill_rect(r.grow(1), INK)
+	img.fill_rect(r, c)
+
+func bricks(img: Image, r: Rect2i, c: Color) -> void:
+	block(img, r, c)
+	for j in range(0, r.size.y, 4):
+		img.fill_rect(Rect2i(r.position.x, r.position.y+j+3, r.size.x, 1).intersection(r), c.darkened(0.35))
+		for i in range((j / 4 % 2) * 4, r.size.x, 8):
+			img.fill_rect(Rect2i(r.position.x+i, r.position.y+j, 1, 3).intersection(r), c.darkened(0.35))
+			if randf() < 0.3: img.fill_rect(Rect2i(r.position.x+i+1, r.position.y+j, 6, 1).intersection(r), c.lightened(0.22))
+
+func house(img: Image, x: int, ground: int) -> void:
+	var walls: Color = [Color("94504a"),Color("69728a"),Color("8a7048"),Color("5c7a70"),Color("8a6a8a")].pick_random()
+	var roof: Color = [Color("3c6480"),Color("8c3a4c"),Color("4f7a42"),Color("7a5a3a")].pick_random()
+	var w := randi_range(5, 7) * 8
+	var h := randi_range(4, 6) * 8
+	var tower := randf() < 0.18
+	if tower:
+		w = 32
+		h = 88
+	var y := ground - h
+	bricks(img, Rect2i(x, y, w, h), walls)
+	var rh := 18
+	for j in rh:
+		var inset := int((rh-1-j) * (w/2.0-2) / rh)
+		var line := Rect2i(x+inset-3, y-rh+j, w-2*inset+6, 1)
+		img.fill_rect(line.grow_individual(1,0,1,0), INK)
+		img.fill_rect(line, roof.darkened(0.25) if j % 3 == 2 else roof)
+	img.fill_rect(Rect2i(x-4, y, w+8, 1), INK)
+	for wy in range(y+8, ground-22, 22):
+		for wx in ([x+11] if tower else [x+6, x+w-16]):
+			block(img, Rect2i(wx, wy, 10, 11), Color("5a3520"))
+			img.fill_rect(Rect2i(wx+1, wy+1, 8, 9), Color("ffd45a") if randf() < 0.12 else Color("0c1a2a"))
+			img.fill_rect(Rect2i(wx+4, wy+1, 2, 9), Color("5a3520"))
+			img.fill_rect(Rect2i(wx+1, wy+5, 8, 1), Color("5a3520"))
+			img.fill_rect(Rect2i(wx-1, wy+12, 12, 2), Color("c9a06a"))
+	if tower:
+		block(img, Rect2i(x+8, y+40, 16, 16), Color("e8dcb0"))
+		img.fill_rect(Rect2i(x+15, y+43, 2, 7), INK)
+		img.fill_rect(Rect2i(x+15, y+48, 6, 2), INK)
+	var dx := x + w/2 - 5
+	block(img, Rect2i(dx, ground-17, 11, 17), Color("6b3f22"))
+	img.fill_rect(Rect2i(dx+2, ground-15, 7, 15), Color("8f5a30"))
+	img.fill_rect(Rect2i(dx+7, ground-7, 2, 2), Color("e8c060"))
+
+func make_world() -> void:
+	var lv: int = save.level
+	depth = 620.0 + mini(lv, 8) * 110
+	var img := Image.create(WW, int(depth) + 40, false, Image.FORMAT_RGBA8)
+	var hue := fmod(0.56 + lv * 0.085, 1.0)
+	for y in img.get_height():
+		var f := float(y) / depth
+		img.fill_rect(Rect2i(0, y, WW, 1), Color.from_hsv(hue, 0.7, clampf(0.72 - f*0.6, 0.08, 0.72)))
+	for i in 140:
+		var h := randi_range(20, 60)
+		var bx := randi_range(0, WW)
+		var by := randi_range(60, int(depth))
+		var sc := Color(0,0.05,0.12,1).lerp(Color.from_hsv(hue,0.6,0.35), 0.5)
+		img.fill_rect(Rect2i(bx, by, 16, h), sc)
+		for j in 8: img.fill_rect(Rect2i(bx+7-j, by-8+j, 2+j*2, 1), sc)
+	items.clear()
+	var y := 150
+	var side := 0
+	while y < depth - 60:
+		var x0 := 0 if side % 2 == 0 else WW - 300
+		var x := x0 + 6
+		while x < x0 + 240:
+			house(img, x, y)
+			x += randi_range(70, 92)
+		ledge(img, x0, y, 300)
+		spawn_items(x0, y, 300, 4)
+		y += randi_range(105, 130)
+		side += 1
+	for x in range(4, WW-40, 80): house(img, x + randi_range(0,10), int(depth))
+	ledge(img, 0, int(depth), WW)
+	spawn_items(0, int(depth), WW, 9)
+	# one memory per district
+	items.append({"p":Vector2(randf_range(40, WW-40), depth-8), "memory":true, "k":-1, "s":0})
+	bg = ImageTexture.create_from_image(img)
+
+func ledge(img: Image, x0: int, y: int, w: int) -> void:
+	for x in range(x0, x0+w, 8):
+		for j in 2:
+			var c := Color("7a5236") if j == 0 else Color("4c5266")
+			img.fill_rect(Rect2i(x, y+j*8, 8, 8).intersection(Rect2i(0,0,WW,img.get_height())), c)
+			for i in 5: img.fill_rect(Rect2i(x+randi()%7, y+j*8+randi()%7, 2, 1), c.lightened(0.2) if i%2 == 0 else c.darkened(0.3))
+		img.fill_rect(Rect2i(x, y-1, 8, 1), INK)
+		if randf() < 0.6:
+			for i in range(0, 8, 2): img.fill_rect(Rect2i(x+i, y-randi_range(2,5), 2, 4), Color("4f9c46"))
+		if randf() < 0.07:
+			for j in randi_range(14, 34): img.fill_rect(Rect2i(x+int(sin(j/3.0)*2), y-j, 2, 1), Color("3f9a4c"))
+
+func roll_kind(f: float) -> int:
+	var pool := []
+	for i in KINDS.size():
+		var m: float = KINDS[i][4]
+		if m <= f + 0.05:
+			for n in (3 if f - m < 0.3 else 1): pool.append(i)
+	return pool.pick_random()
+
+func spawn_items(x0: int, y: int, w: int, n: int) -> void:
+	for i in n:
+		var f := clampf(y / depth, 0, 1)
+		items.append({"p":Vector2(x0 + 14 + (w-28) * (i + randf()) / n, y - 5), "k":roll_kind(f), "s":randi()%3, "memory":false})
+
+# ---------- audio ----------
+func wav(data: PackedFloat32Array, loop := false) -> AudioStreamWAV:
+	var bytes := PackedByteArray()
+	bytes.resize(data.size() * 2)
+	for i in data.size(): bytes.encode_s16(i*2, int(clampf(data[i], -1, 1) * 32000))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = 16000
+	s.data = bytes
+	if loop:
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_end = data.size()
+	return s
+
+func tone(buf: PackedFloat32Array, at: float, dur: float, f: float, vol: float, kind: int, slide := 0.0) -> void:
+	var start := int(at * 16000)
+	var n := int(dur * 16000)
+	var ph := 0.0
+	var v := 0.0
+	for i in n:
+		if start + i >= buf.size(): return
+		ph = fmod(ph + (f + slide * i / n) / 16000.0, 1.0)
+		if kind == 0: v = 1.0 if ph < 0.5 else -1.0       # square
+		elif kind == 1: v = 1.0 if ph < 0.25 else -1.0    # pulse
+		elif kind == 2: v = absf(ph - 0.5) * 4.0 - 1.0    # triangle
+		elif i % 3 == 0: v = randf() * 2.0 - 1.0          # noise
+		var env := minf(1.0, i / 80.0) * (1.0 - float(i) / n)
+		buf[start+i] += v * vol * env
+
+func hz(n: int) -> float:
+	return 440.0 * pow(2.0, (n - 69) / 12.0)
+
+func song(bpm: float, chords: Array, mel: Array, drums: bool, lead: int) -> AudioStreamWAV:
+	var step := 60.0 / bpm / 2.0
+	var buf := PackedFloat32Array()
+	buf.resize(int(step * 8 * chords.size() * 16000))
+	for b in chords.size():
+		var ch: Array = chords[b]
+		for i in 8:
+			var at := step * (b*8 + i)
+			tone(buf, at, step*0.95, hz(ch[0] - 12 + (12 if i % 4 == 2 else 0)), 0.16, 2)
+			tone(buf, at, step*0.6, hz(ch[[0,1,2,1][i%4]] + 12), 0.035, 1)
+			var n: int = mel[(b*8 + i) % mel.size()]
+			if n > 0:
+				var len := 1
+				while len < 4 and mel[(b*8+i+len) % mel.size()] == -1: len += 1
+				tone(buf, at, step*len*0.95, hz(n), 0.11, lead)
+				tone(buf, at + step*0.5, step*len*0.8, hz(n), 0.03, lead)
+			if drums:
+				if i % 4 == 0: tone(buf, at, 0.12, 120, 0.25, 2, -90)
+				if i % 4 == 2: tone(buf, at, 0.1, 100, 0.09, 3)
+				if i % 2 == 1: tone(buf, at, 0.03, 100, 0.04, 3)
+	return wav(buf, true)
+
+func make_audio() -> void:
+	var am := [57,60,64]; var fm := [53,57,60]; var cm := [48,52,55]; var gm := [55,59,62]; var dm := [50,53,57]; var em := [52,55,59]
+	songs.menu = song(92, [am,fm,cm,gm,am,fm,dm,em], [76,-1,72,74,76,-1,81,-1, 77,-1,76,72,74,-1,-1,0, 76,-1,79,76,72,-1,74,76, 74,-1,71,-1,67,-1,-1,0, 76,-1,72,74,76,-1,81,-1, 84,-1,81,77,79,-1,76,-1, 74,-1,77,-1,81,-1,77,74, 76,-1,-1,71,68,-1,-1,0], false, 0)
+	songs.dive = song(112, [dm,dm,am,am,fm,cm,dm,am], [74,0,77,0,81,-1,79,77, 76,-1,74,0,0,0,69,72, 72,-1,76,-1,81,0,79,76, 72,-1,-1,0,0,0,0,0, 77,0,81,0,84,-1,81,77, 79,-1,76,0,72,0,76,79, 81,-1,77,74,77,-1,76,74, 69,-1,-1,-1,0,0,0,0], true, 1)
+	songs.shore = song(124, [cm,gm,am,fm,cm,gm,fm,cm], [72,76,79,0,84,-1,79,76, 74,79,83,0,86,-1,83,79, 76,81,84,-1,81,0,76,0, 77,-1,81,77,72,-1,0,0, 72,76,79,0,84,-1,88,-1, 86,-1,83,79,83,-1,0,0, 81,84,81,77,81,-1,79,77, 76,-1,72,-1,72,0,0,0], true, 0)
+	for d in [["shoot",0.09,700.0,-500.0,0],["hit",0.07,200.0,-100.0,3],["net",0.25,300.0,600.0,1],["coin",0.18,988.0,330.0,0],["bad",0.3,160.0,-80.0,0],["hurt",0.25,220.0,-160.0,3],["click",0.05,600.0,0.0,1],["snap",0.2,900.0,-800.0,3],["win",0.5,523.0,523.0,1]]:
+		var buf := PackedFloat32Array()
+		buf.resize(int(d[1] * 16000))
+		tone(buf, 0, d[1], d[2], 0.35, d[4], d[3])
+		snd[d[0]] = wav(buf)
+	music = AudioStreamPlayer.new()
+	add_child(music)
+	for i in 4:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		sfx.append(p)
+
+func play(name: String) -> void:
+	for p in sfx:
+		if not p.playing:
+			p.stream = snd[name]
+			p.volume_db = linear_to_db(maxf(save.sfx, 0.0001))
+			p.play()
+			return
+
+func set_music() -> void:
+	var want: String = {"dive":"dive","pause":"dive","sort":"shore","shop":"shore","summary":"shore","shore":"shore","log":"shore"}.get(state, "menu")
+	music.volume_db = linear_to_db(maxf(save.music, 0.0001))
+	if music.stream != songs[want] or not music.playing:
+		music.stream = songs[want]
+		music.play()
+
+# ---------- flow ----------
+func set_state(s: String) -> void:
+	state = s
+	focus = 0
+	msg_t = 0.0
+	rebinding = -1
+	touch_move = -1
+	mouse_net = false
+	netting = false
+	set_music()
+
+func title(lv: int) -> String:
+	return DISTRICTS[lv] if lv < DISTRICTS.size() else "LANDSLIDE %d" % (lv - DISTRICTS.size() + 1)
+
+func target() -> int:
+	return int(round(150.0 * pow(save.level + 1, 1.5) / 10.0)) * 10
+
+func max_air() -> float: return 50.0 + save.tank * 12
+func capacity() -> int: return 16 + save.bag * 5
+func rope_len() -> float: return 110.0 + save.net * 22
+func reach() -> float: return 78.0 + save.lamp * 11
+func gun_range() -> float: return GUNS[save.gun][4] + save.range * 7
+
+func load_weight() -> int:
+	var w := 0
+	for i in haul:
+		if not i.memory: w += KINDS[i.k][3]
+	return w
+
+func start_dive() -> void:
+	save.dives += 1
+	make_world()
+	pos = Vector2(WW/2.0, 24)
+	vel = Vector2.ZERO
+	face = Vector2.DOWN
+	air = max_air()
+	haul.clear(); enemies.clear(); shots.clear(); rope.clear(); bubbles.clear()
+	overload = 0.0
+	spawn_cd = 4.0
+	set_state("dive")
+	say("SWIM DOWN AND CIRCLE THE FINDS WITH YOUR NET.")
+
+func say(s: String) -> void:
+	msg = s
+	msg_t = 3.0
+
+func fail(why: String) -> void:
+	haul.clear()
+	result = why
+	play("bad")
+	write_save()
+	set_state("summary")
+
+func surface() -> void:
+	var mem := haul.filter(func(i): return i.memory)
+	haul = haul.filter(func(i): return not i.memory)
+	sel = 0; crate = 0; earned = 0
+	var next := "sort" if haul.size() > 0 else "shore"
+	write_save()
+	if mem.size() > 0:
+		story = MEMORIES[save.level % MEMORIES.size()]
+		story_next = next
+		set_state("story")
+	else:
+		set_state(next)
+
+func payout(k: int, c: int) -> int:
+	var real: int = KINDS[k][1]
+	var v: int = KINDS[k][2]
+	if c == real: return 2 if c == 2 else v
+	if c == 0: return -10 if real == 2 else -5
+	if c == 1: return v / 10 if real == 0 else -3
+	return 0
+
+func drop_in(c: int) -> void:
+	if haul.is_empty(): return
+	sel = clampi(sel, 0, haul.size()-1)
+	var i = haul[sel]
+	var got := payout(i.k, c)
+	var right: bool = c == KINDS[i.k][1]
+	earned += got
+	save.coins = maxi(0, save.coins + got)
+	save.progress = maxi(0, save.progress + got)
+	if not i.k in save.log: save.log.append(i.k)
+	say("%s: %s %d" % [KINDS[i.k][0], "RIGHT!" if right else "WRONG.", got])
+	play("coin" if right else "bad")
+	haul.remove_at(sel)
+	sel = clampi(sel, 0, maxi(0, haul.size()-1))
+	if haul.is_empty():
+		result = "SOLD FOR %d COINS" % earned
+		if save.progress >= target():
+			result = "%s CLEARED!" % title(save.level)
+			save.level += 1
+			save.progress = 0
+			play("win")
+		set_state("summary")
+	write_save()
+
+func rinse() -> void:
+	if haul.is_empty(): return
+	haul[sel].clean = true
+	play("net")
+
+func buy(i: int) -> void:
+	var u = UPS[i]
+	var price := up_price(i)
+	if save[u[0]] >= u[3] or save.coins < price: return play("bad")
+	save.coins -= price
+	save[u[0]] += 1
+	play("coin")
+	write_save()
+
+func up_price(i: int) -> int:
+	return int(UPS[i][2] * pow(1.55, save[UPS[i][0]]))
+
+func gun_button(i: int) -> void:
+	if not i in save.guns:
+		if save.coins < GUNS[i][1]: return play("bad")
+		save.coins -= GUNS[i][1]
+		save.guns.append(i)
+	save.gun = i
+	play("coin")
+	write_save()
+
+# ---------- dive ----------
+func input_dir() -> Vector2:
+	var d := Vector2.ZERO
+	var k: Array = save.keys
+	var arrows := [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]
+	var dirs := [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
+	for i in 4:
+		if Input.is_physical_key_pressed(k[i]) or Input.is_physical_key_pressed(arrows[i]): d += dirs[i]
+	for j in Input.get_connected_joypads():
+		var stick := Vector2(Input.get_joy_axis(j, JOY_AXIS_LEFT_X), Input.get_joy_axis(j, JOY_AXIS_LEFT_Y))
+		if stick.length() > 0.25: d += stick
+		for i in 4:
+			if Input.is_joy_button_pressed(j, save.pad[i]): d += dirs[i]
+	if touch_move >= 0 and touch_vec.length() > 3: d += touch_vec / 18.0
+	return d.limit_length(1.0)
+
+func net_held() -> bool:
+	if last_input == "touch" or mouse_net or Input.is_physical_key_pressed(save.keys[4]): return true
+	for j in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(j, save.pad[4]) or Input.get_joy_axis(j, JOY_AXIS_TRIGGER_RIGHT) > 0.4: return true
+	return false
+
+func cut() -> void:
+	if haul.is_empty(): return
+	haul.clear()
+	rope.clear()
+	overload = 0.0
+	play("snap")
+	say("YOU CUT THE LOAD LOOSE.")
+
+func cam() -> Vector2:
+	return Vector2(clampf(pos.x - W/2.0, 0, WW - W), clampf(pos.y - H/2.0, -30, depth + 30 - H)).round()
+
+func lit(p: Vector2) -> bool:
+	var d := p - pos
+	return d.length() < 24 or (d.length() < reach() and d.normalized().dot(face) > 0.8)
+
+func _process(delta: float) -> void:
+	t += delta
+	msg_t -= delta
+	if state == "dive": dive_step(minf(delta, 0.05))
+	var diving := state == "dive" or state == "pause"
+	dark.visible = diving
+	if diving:
+		var m: ShaderMaterial = dark.material
+		m.set_shader_parameter("p", pos - cam())
+		m.set_shader_parameter("dir", face)
+		m.set_shader_parameter("reach", reach())
+		m.set_shader_parameter("depth_dark", clampf((pos.y - 40) / 380.0, 0.0, 0.95))
+	queue_redraw()
+	hud.queue_redraw()
+
+func dive_step(dt: float) -> void:
+	var d := input_dir()
+	var heavy := 1.0 - 0.4 * minf(1.0, float(load_weight()) / capacity())
+	vel = vel.lerp(d * (58.0 + save.fins * 7) * heavy, minf(1.0, dt*6))
+	if overload > 0:
+		overload -= dt
+		vel = Vector2(vel.x * 0.5, 45)
+		if overload <= 0: return fail("THE LOAD DRAGGED YOU DOWN. HAUL LOST.")
+	pos += vel * dt
+	pos.x = clampf(pos.x, 8, WW-8)
+	pos.y = clampf(pos.y, 4, depth - 6)
+	if d.length() > 0.2: face = face.slerp(d.normalized(), minf(1.0, dt*9)) if face.dot(d.normalized()) > -0.99 else d.normalized()
+	if mouse_aim:
+		var m := get_viewport().get_mouse_position() + cam() - pos
+		if m.length() > 4: face = m.normalized()
+	for j in Input.get_connected_joypads():
+		var r := Vector2(Input.get_joy_axis(j, JOY_AXIS_RIGHT_X), Input.get_joy_axis(j, JOY_AXIS_RIGHT_Y))
+		if r.length() > 0.4:
+			mouse_aim = false
+			face = r.normalized()
+	air -= dt
+	hurt -= dt
+	if air <= 0: return fail("OUT OF AIR. HAUL LOST.")
+	if pos.y < 14 and d.y < 0: return surface()
+	if randf() < dt*3: bubbles.append(pos + Vector2(6*signf(face.x), -6))
+	for i in bubbles.size(): bubbles[i] += Vector2(sin(t*5+i)*4, -24) * dt
+	bubbles = bubbles.filter(func(b): return b.y > pos.y - 80 and b.y > 0)
+	# net
+	netting = net_held() and overload <= 0
+	if netting:
+		if rope.is_empty() or rope[-1].distance_to(pos) > 4:
+			rope.append(pos)
+			var total := 0.0
+			for i in range(rope.size()-1, 0, -1):
+				total += rope[i].distance_to(rope[i-1])
+				if total > rope_len():
+					rope = rope.slice(i)
+					break
+			var loop := find_loop(rope)
+			if loop.size() > 2: catch_in(loop)
+	else:
+		rope.clear()
+	enemy_step(dt)
+
+func find_loop(pts: Array) -> PackedVector2Array:
+	var n := pts.size()
+	if n < 6: return PackedVector2Array()
+	var a: Vector2 = pts[n-2]
+	var b: Vector2 = pts[n-1]
+	for i in range(n-5, -1, -1):
+		var hit = Geometry2D.segment_intersects_segment(a, b, pts[i], pts[i+1])
+		if hit != null or b.distance_to(pts[i]) < 6:
+			return PackedVector2Array(pts.slice(i+1, n))
+	return PackedVector2Array()
+
+func catch_in(loop: PackedVector2Array) -> void:
+	var got: Array = items.filter(func(i): return Geometry2D.is_point_in_polygon(i.p, loop))
+	rope.clear()
+	if got.is_empty(): return
+	for i in got:
+		items.erase(i)
+		haul.append(i)
+		if i.memory: say("A GLOWING MEMORY! BRING IT UP.")
+	play("net")
+	if load_weight() > capacity():
+		overload = 1.6
+		play("bad")
+
+func enemy_step(dt: float) -> void:
+	var deep: float = pos.y / depth
+	spawn_cd -= dt
+	if spawn_cd <= 0 and pos.y > 120 and enemies.size() < 3 + mini(save.level, 5):
+		spawn_cd = maxf(1.2, 4.5 - deep*2 - save.level*0.25)
+		var kind := 0
+		var r: float = randf() + deep * 0.6 + save.level * 0.1
+		if r > 1.7: kind = 3
+		elif r > 1.3: kind = 2
+		elif r > 0.95: kind = 1
+		var side := -1.0 if randf() < 0.5 else 1.0
+		enemies.append({"p":pos + Vector2(side*190, randf_range(-60,70)), "k":kind, "hp":[1,3,7,16][kind] + save.level/2, "cool":0.0, "flash":0.0, "back":Vector2.ZERO})
+	for e in enemies:
+		var sp: float = [30,26,20,34][e.k]
+		var to: Vector2 = pos - e.p
+		e.back = e.back.lerp(Vector2.ZERO, dt*3)
+		e.p += (to.normalized() * sp + e.back) * dt
+		e.cool -= dt
+		e.flash -= dt
+		if to.length() < [9,11,12,18][e.k] and e.cool <= 0:
+			e.cool = 1.6
+			e.back = -to.normalized() * 90
+			air -= [4,6,9,14][e.k]
+			hurt = 0.3
+			play("hurt")
+	enemies = enemies.filter(func(e): return e.hp > 0 and e.p.distance_to(pos) < 300)
+	# auto gun: only shoots what the lamp shows
+	fire_cd -= dt
+	var g = GUNS[save.gun]
+	if fire_cd <= 0:
+		var best = null
+		for e in enemies:
+			var dist: float = e.p.distance_to(pos)
+			if dist < gun_range() and lit(e.p) and (best == null or dist < best.p.distance_to(pos)): best = e
+		if best != null:
+			fire_cd = 1.0 / (g[2] * (1.0 + save.rate * 0.12))
+			var a: float = (best.p - pos).angle()
+			for i in g[5]:
+				shots.append({"p":pos, "v":Vector2.from_angle(a + (i - (g[5]-1)/2.0)*0.16) * 190, "life":gun_range()/170.0, "dmg":g[3] + save.dmg * (1 if save.gun < 3 else 2)})
+			play("shoot")
+	for s in shots:
+		s.p += s.v * dt
+		s.life -= dt
+		for e in enemies:
+			if s.life > 0 and e.hp > 0 and e.p.distance_to(s.p) < [7,10,10,16][e.k]:
+				e.hp -= s.dmg
+				e.flash = 0.1
+				e.back = s.v * 0.25
+				s.life = 0
+				play("hit")
+	shots = shots.filter(func(s): return s.life > 0)
+
+# ---------- drawing ----------
+func _draw() -> void:
+	var diving := state == "dive" or state == "pause"
+	var c := cam() if diving else Vector2(80, 60 + (sin(t*0.15)+1) * 90)
+	if state in ["sort","shore","shop","log","summary"]: c = Vector2(80, -112)
+	draw_set_transform(-c)
+	if c.y < 0:
+		draw_rect(Rect2(0, c.y, WW, -c.y), Color("7ec8e8"))
+		draw_circle(Vector2(c.x+260, c.y+30), 12, Color("fff2a0"))
+		for i in 5:
+			var cx := fmod(i*97 + t*4, WW+60) - 40
+			draw_rect(Rect2(cx, c.y+20+i*9%40, 30, 6), Color.WHITE)
+			draw_rect(Rect2(cx+6, c.y+16+i*9%40, 16, 4), Color.WHITE)
+	draw_texture(bg, Vector2.ZERO)
+	for x in range(0, WW, 16):
+		draw_rect(Rect2(x, sin(t*2 + x*0.05)*2 - 2, 14, 3), Color("d8f4ff"))
+	# boat
+	var by := sin(t*2)*1.5
+	draw_rect(Rect2(WW/2.0-30, by-10, 60, 10), INK)
+	draw_rect(Rect2(WW/2.0-28, by-9, 56, 7), Color("9a5c34"))
+	draw_rect(Rect2(WW/2.0-2, by-34, 3, 24), Color("6b3f22"))
+	draw_rect(Rect2(WW/2.0+1, by-33, 14, 9), Color("d8502c"))
+	if not diving:
+		draw_set_transform(Vector2.ZERO)
+		return
+	for i in items:
+		if i.memory:
+			var r: float = 4 + sin(t*4)
+			draw_circle(i.p, r+3, Color(0.6,1,1,0.3))
+			draw_circle(i.p, r, Color("c8fffa"))
+		else:
+			var tx: Texture2D = tex["lump%d" % i.s]
+			draw_texture(tx, i.p - tx.get_size()/2)
+	for b in bubbles: draw_rect(Rect2(b, Vector2(2,2)), Color(0.8,0.95,1,0.6))
+	var frac := float(load_weight()) / capacity()
+	var rc := Color("e8d090") if frac < 0.6 else (Color("ffb020") if frac < 0.85 else Color("ff4040"))
+	if rope.size() > 1:
+		draw_polyline(PackedVector2Array(rope + [pos]), rc, 1.0)
+	if haul.size() > 0:
+		var bag := pos - face*16 + Vector2(0, 8)
+		draw_line(pos, bag, rc, 1.0)
+		var rad: float = 4 + mini(haul.size(), 12) * 0.6
+		draw_circle(bag, rad, Color(0.35,0.28,0.2,0.9))
+		draw_arc(bag, rad, 0, TAU, 12, rc, 1.0)
+	var dt: Texture2D = tex["diver%d" % (int(t*(8 if vel.length() > 10 else 2)) % 2)]
+	draw_set_transform(pos.round() - c, 0, Vector2(-1 if face.x < -0.1 else 1, 1))
+	draw_texture(dt, -dt.get_size()/2, Color(1,0.4,0.4) if hurt > 0 else Color.WHITE)
+	for e in enemies:
+		var et: Texture2D = tex[["piranha","eel","angler","shark"][e.k]]
+		draw_set_transform(e.p.round() - c, 0, Vector2(1 if e.p.x > pos.x else -1, 1))
+		draw_texture(et, -et.get_size()/2, Color(4,4,4) if e.flash > 0 else Color.WHITE)
+	draw_set_transform(-c)
+	for s in shots: draw_line(s.p, s.p - s.v.normalized()*5, Color("fff6a8"), 1.5)
+	draw_set_transform(Vector2.ZERO)
+
+# ---------- hud ----------
+func text(s: String, x: float, y: float, c := Color.WHITE, k := 1, center := false) -> void:
+	if center: x -= (s.length()*4 - 1) * k / 2.0
+	x = roundf(x)
+	for pass_ in 2:
+		var cx := x
+		for ch in s:
+			if FONT.has(ch):
+				for row in 5:
+					var bits := int(FONT[ch][row])
+					for col in 3:
+						if bits & (4 >> col):
+							hud.draw_rect(Rect2(cx + col*k + (1-pass_), y + row*k + (1-pass_), k, k), INK if pass_ == 0 else c)
+			cx += 4*k
+
+func para(s: String, x: float, y: float, chars: int, c := Color.WHITE) -> void:
+	var line := ""
+	for word in s.split(" "):
+		if line.length() + word.length() + 1 > chars:
+			text(line, x, y, c, 1, true)
+			y += 8
+			line = ""
+		line += ("" if line == "" else " ") + word
+	text(line, x, y, c, 1, true)
+
+func panel(r: Rect2, c := Color("2a3350")) -> void:
+	hud.draw_rect(r.grow(2), INK)
+	hud.draw_rect(r, Color("8a7048"))
+	hud.draw_rect(r.grow(-2), c)
+
+func btn(r: Rect2, label: String, action: Callable, on := false) -> void:
+	var f := buttons.size() == focus and last_input != "touch" and state != "sort"
+	panel(r, Color("7a5a2a") if on else (Color("4a5a8a") if f else Color("2a3350")))
+	text(label, r.get_center().x, r.get_center().y - 2, Color("ffe060") if f or on else Color.WHITE, 1, true)
+	buttons.append({"r":r, "a":action})
+
+func logo(y: float) -> void:
+	var bob := sin(t*1.5)*1.5
+	text("LAMPLIGHT", 160, y+bob+2, Color("7a3c12"), 5, true)
+	text("LAMPLIGHT", 160, y+bob, Color("ffd850"), 5, true)
+	text("DEEP", 160, y+31+bob+2, Color("16486c"), 6, true)
+	text("DEEP", 160, y+31+bob, Color("84e4f0"), 6, true)
+
+func pad_name(b: int) -> String:
+	var n := {0:"A",1:"B",2:"X",3:"Y",4:"BACK",6:"START",7:"L3",8:"R3",9:"LB",10:"RB",11:"D-UP",12:"D-DOWN",13:"D-LEFT",14:"D-RIGHT"}
+	return n.get(b, "B%d" % b)
+
+func bar(x: float, y: float, f: float, c: Color) -> void:
+	hud.draw_rect(Rect2(x-1, y-1, 62, 7), INK)
+	hud.draw_rect(Rect2(x, y, 60*clampf(f,0,1), 5), c)
+
+func draw_hud() -> void:
+	buttons.clear()
+	match state:
+		"menu":
+			logo(14)
+			btn(Rect2(110,78,100,14), "PLAY" if save.dives == 0 else "CONTINUE", func():
+				if save.seen: set_state("shore")
+				else:
+					story = "THE SEA TOOK YOUR TOWN IN ONE NIGHT. YOU HAVE A LAMP, A ROPE NET AND AN OLD SPEARGUN. DIVE, BRING UP WHAT YOU CAN, AND FIND OUT WHY IT SANK."
+					story_next = "shore"
+					save.seen = true
+					set_state("story"))
+			btn(Rect2(110,96,100,14), "HOW TO PLAY", func(): set_state("help"))
+			btn(Rect2(110,114,100,14), "OPTIONS", func(): set_state("options"))
+			btn(Rect2(110,132,100,14), "CREDITS", func(): set_state("credits"))
+			if not OS.has_feature("web"): btn(Rect2(110,150,100,14), "QUIT", func(): get_tree().quit())
+		"story":
+			panel(Rect2(40,40,240,90))
+			text("A MEMORY" if save.dives > 0 else "THE DROWNED TOWN", 160, 50, Color("ffd850"), 1, true)
+			para(story, 160, 66, 52)
+			btn(Rect2(130,112,60,13), "NEXT", func(): set_state(story_next))
+		"help":
+			panel(Rect2(14,12,292,156))
+			var lines := ["SWIM DOWN AND CIRCLE FINDS WITH YOUR NET.","TOO HEAVY? PRESS CUT FAST OR SINK.","SWIM UP TO THE TOP TO KEEP YOUR HAUL.","YOUR GUN ONLY SHOOTS WHAT THE LAMP SHOWS.","ON SHORE: RINSE, THEN PICK A CRATE.","TREASURE, SCRAP OR JUNK. LEARN THE CLUES!","","PC: WASD SWIM, MOUSE AIMS THE LAMP","HOLD CLICK OR SPACE: NET   C: CUT   ESC: PAUSE","PAD: STICKS SWIM/AIM, HOLD A: NET, B: CUT","PHONE: DRAG TO SWIM, NET IS ALWAYS OUT"]
+			for i in lines.size(): text(lines[i], 160, 20+i*11, Color.WHITE, 1, true)
+			btn(Rect2(130,148,60,13), "BACK", func(): set_state("menu"))
+		"credits":
+			panel(Rect2(50,30,220,120))
+			var lines := ["LAMPLIGHT DEEP","","GAME IDEA AND DIRECTION: JRJOPHY","CODE, ART AND MUSIC: CLAUDE","MADE WITH GODOT ENGINE (MIT LICENCE)","(C) 2014-PRESENT GODOT CONTRIBUTORS"]
+			for i in lines.size(): text(lines[i], 160, 42+i*12, Color("ffd850") if i == 0 else Color.WHITE, 1, true)
+			btn(Rect2(130,128,60,13), "BACK", func(): set_state("menu"))
+		"options":
+			panel(Rect2(10,6,300,168))
+			text("OPTIONS", 160, 11, Color("ffd850"), 2, true)
+			for i in 2:
+				var k: String = ["music","sfx"][i]
+				btn(Rect2(20+i*146,25,134,13), "%s: %d%%" % [k.to_upper(), int(round(save[k]*100))], func():
+					save[k] = 0.0 if save[k] > 0.95 else minf(1.0, save[k] + 0.1)
+					set_music()
+					play("coin")
+					write_save())
+			if last_input == "touch":
+				text("TOUCH: DRAG TO SWIM. NET IS AUTOMATIC.", 160, 80, Color.WHITE, 1, true)
+			else:
+				text("SELECT A CONTROL, THEN PRESS THE NEW ONE", 160, 43, Color("a8c0e0"), 1, true)
+				for i in ACTIONS.size():
+					var y := 52 + i*14
+					text(ACTIONS[i].to_upper(), 40, y+4)
+					btn(Rect2(90,y,100,11), "..." if rebinding == i and not rebind_pad else OS.get_keycode_string(save.keys[i]).to_upper(), func(): rebinding = i; rebind_pad = false)
+					btn(Rect2(198,y,90,11), "..." if rebinding == i and rebind_pad else "PAD " + pad_name(save.pad[i]), func(): rebinding = i; rebind_pad = true)
+			btn(Rect2(20,155,90,13), "FULLSCREEN", func():
+				var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN))
+			btn(Rect2(116,155,90,13), "RESET KEYS", func():
+				save.keys = DEF_KEYS.duplicate()
+				save.pad = DEF_PAD.duplicate()
+				write_save())
+			btn(Rect2(212,155,88,13), "BACK", func(): set_state("menu"))
+		"shore":
+			text(title(save.level), 160, 8, Color("ffd850"), 2, true)
+			text("COINS %d    GOAL %d/%d" % [save.coins, save.progress, target()], 160, 23, Color.WHITE, 1, true)
+			btn(Rect2(110,40,100,18), "DIVE", start_dive)
+			btn(Rect2(110,62,100,14), "SHOP", func(): set_state("shop"))
+			btn(Rect2(110,80,100,14), "LOGBOOK", func(): set_state("log"))
+			btn(Rect2(110,98,100,14), "MAIN MENU", func(): set_state("menu"))
+		"shop":
+			panel(Rect2(6,4,308,172))
+			text("SHOP   COINS %d" % save.coins, 160, 9, Color("ffd850"), 1, true)
+			for i in UPS.size():
+				var u = UPS[i]
+				var full: bool = save[u[0]] >= u[3]
+				btn(Rect2(12,20+i*17,146,14), "%s %d  %s" % [u[1], save[u[0]], "MAX" if full else "$%d" % up_price(i)], buy.bind(i))
+			for i in GUNS.size():
+				var own: bool = i in save.guns
+				btn(Rect2(164,20+i*26,144,22), "%s %s" % [GUNS[i][0], ("" if own else str(GUNS[i][1]))], gun_button.bind(i), save.gun == i)
+			text("GOLD = EQUIPPED", 236, 128, Color("a8c0e0"), 1, true)
+			btn(Rect2(196,156,80,14), "BACK", func(): set_state("shore"))
+		"log":
+			panel(Rect2(6,4,308,172))
+			text("LOGBOOK  %d/%d" % [save.log.size(), KINDS.size()], 160, 9, Color("ffd850"), 1, true)
+			for i in KINDS.size():
+				var x := 14 + (i/10)*150
+				var y := 20 + (i%10)*13
+				if i in save.log:
+					hud.draw_texture(tex["k%d" % i], Vector2(x, y-2))
+					text("%s - %s %d" % [KINDS[i][0], ["TREAS","SCRAP","JUNK"][KINDS[i][1]], KINDS[i][2]], x+14, y+1)
+				else:
+					text("? ? ?", x+14, y+1, Color("70809a"))
+			btn(Rect2(130,157,60,13), "BACK", func(): set_state("shore"))
+		"sort":
+			panel(Rect2(8,4,304,172))
+			text("SORT YOUR HAUL    COINS %d" % save.coins, 160, 9, Color("ffd850"), 1, true)
+			var first: int = (sel/12)*12
+			for n in range(first, mini(first+12, haul.size())):
+				var i = haul[n]
+				var r := Rect2(14 + ((n-first)%4)*26, 20 + ((n-first)/4)*26, 22, 22)
+				panel(r, Color("7a5a2a") if n == sel else Color("2a3350"))
+				var tx: Texture2D = tex["k%d" % i.k] if i.has("clean") else tex["lump%d" % i.s]
+				hud.draw_texture(tx, (r.get_center() - tx.get_size()/2).round())
+				buttons.append({"r":r, "a":func(): sel = n})
+			var it = haul[sel]
+			panel(Rect2(122,20,184,74), Color("1a2038"))
+			var big: Texture2D = tex["k%d" % it.k] if it.has("clean") else tex["lump%d" % it.s]
+			hud.draw_texture_rect(big, Rect2(Vector2(214,37) - big.get_size(), big.get_size()*2), false)
+			if it.has("clean"):
+				text(KINDS[it.k][0] if it.k in save.log else "UNKNOWN FIND", 214, 52, Color("ffe060"), 1, true)
+				para(KINDS[it.k][5], 214, 62, 42)
+				text("WEIGHT %d" % KINDS[it.k][3], 214, 84, Color("a8c0e0"), 1, true)
+			else:
+				text("CRUSTED. RINSE IT TO SEE.", 214, 58, Color.WHITE, 1, true)
+				btn(Rect2(184,72,60,14), "RINSE", rinse)
+			for c in 3:
+				btn(Rect2(14+c*98,112,92,34), ["TREASURE","SCRAP","JUNK"][c], drop_in.bind(c), crate == c and last_input != "touch")
+			if msg_t > 0: text(msg, 160, 101, Color("ffe060"), 1, true)
+			var hint: String = {"touch":"TAP A FIND, RINSE, TAP A CRATE","pad":"LB/RB FIND  X RINSE  STICK CRATE  A DROP"}.get(last_input, "Q/E FIND  R RINSE  A/D CRATE  SPACE DROP")
+			text(hint, 160, 160, Color("a8c0e0"), 1, true)
+		"summary":
+			panel(Rect2(50,45,220,80))
+			para(result, 160, 60, 48, Color("ffd850"))
+			text("GOAL %d/%d   COINS %d" % [save.progress, target(), save.coins], 160, 82, Color.WHITE, 1, true)
+			btn(Rect2(120,100,80,15), "CONTINUE", func(): set_state("shore"))
+		"dive", "pause":
+			text("AIR", 4, 4)
+			bar(20, 4, air/max_air(), Color("40d8f0") if air > 12 or int(t*4)%2 == 0 else Color("ff4040"))
+			var w := load_weight()
+			text("NET", 4, 13)
+			bar(20, 13, float(w)/capacity(), Color("e8c060") if w < capacity()*0.85 else Color("ff4040"))
+			text("%d/%d" % [w, capacity()], 84, 13)
+			text("%dM" % int(pos.y/8), 290, 4)
+			if msg_t > 0: text(msg, 160, 28, Color("ffe060"), 1, true)
+			if pos.y < 90 and haul.size() > 0: text("SWIM UP TO SURFACE", 160, 40, Color.WHITE, 1, true)
+			if overload > 0:
+				text("TOO HEAVY!", 160, 60, Color("ff4040"), 3, true)
+				btn(Rect2(130,82,60,20), "CUT!", cut)
+			if last_input == "touch" and state == "dive":
+				panel(Rect2(285,20,26,12))
+				text("II", 298, 23, Color.WHITE, 1, true)
+				if haul.size() > 0:
+					hud.draw_circle(Vector2(246,158), 13, Color(1,0.3,0.3,0.4))
+					text("CUT", 246, 156, Color.WHITE, 1, true)
+				if touch_move >= 0:
+					hud.draw_arc(touch_from, 18, 0, TAU, 20, Color(1,1,1,0.3), 1)
+					hud.draw_circle(touch_from + touch_vec.limit_length(18), 6, Color(1,1,1,0.3))
+			if state == "pause":
+				panel(Rect2(100,50,120,70))
+				text("PAUSED", 160, 57, Color("ffd850"), 2, true)
+				btn(Rect2(115,76,90,14), "RESUME", func(): set_state("dive"))
+				btn(Rect2(115,96,90,14), "GIVE UP DIVE", fail.bind("YOU LEFT THE DIVE. HAUL LOST."))
+
+# ---------- input ----------
+func press(p: Vector2) -> bool:
+	for i in buttons.size():
+		if buttons[i].r.has_point(p):
+			focus = i
+			play("click")
+			buttons[i].a.call()
+			return true
+	return false
+
+func move_focus(d: Vector2) -> void:
+	if buttons.is_empty(): return
+	focus = clampi(focus, 0, buttons.size()-1)
+	var from: Vector2 = buttons[focus].r.get_center()
+	var best := -1
+	var score := 1e9
+	for i in buttons.size():
+		var v: Vector2 = buttons[i].r.get_center() - from
+		var along := v.dot(d)
+		if along > 1:
+			var s := along + absf(v.dot(d.orthogonal())) * 2
+			if s < score:
+				score = s
+				best = i
+	if best >= 0:
+		focus = best
+		play("click")
+
+func nav(d: Vector2) -> void:
+	if state == "sort":
+		if d.x != 0: crate = wrapi(crate + int(d.x), 0, 3)
+		elif haul.size() > 0: sel = wrapi(sel + int(d.y), 0, haul.size())
+		play("click")
+	else:
+		move_focus(d)
+
+func accept() -> void:
+	if state == "sort": drop_in(crate)
+	elif focus < buttons.size():
+		play("click")
+		buttons[focus].a.call()
+
+func back() -> void:
+	match state:
+		"dive": set_state("pause")
+		"pause": set_state("dive")
+		"options","credits","help": set_state("menu")
+		"shop","log": set_state("shore")
+
+var stick_held := false
+
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventKey or ev is InputEventJoypadButton:
+		if rebinding >= 0 and ev.pressed:
+			var is_pad := ev is InputEventJoypadButton
+			if is_pad == rebind_pad:
+				if is_pad: save.pad[rebinding] = ev.button_index
+				else: save.keys[rebinding] = ev.physical_keycode
+				write_save()
+			rebinding = -1
+			return
+	if ev is InputEventScreenTouch or ev is InputEventScreenDrag:
+		last_input = "touch"
+		if state == "dive": dive_touch(ev)
+	elif ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION:
+		last_input = "mouse"
+		mouse_aim = true
+		if ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed: mouse_net = not press(ev.position) and state == "dive"
+			else: mouse_net = false
+		elif ev.button_index == MOUSE_BUTTON_RIGHT: mouse_net = ev.pressed and state == "dive"
+	elif ev is InputEventMouseMotion and ev.device != InputEvent.DEVICE_ID_EMULATION:
+		mouse_aim = true
+		last_input = "mouse"
+	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed and state != "dive":
+		press(ev.position)
+	elif ev is InputEventKey and ev.pressed and not ev.echo:
+		last_input = "key"
+		var k: int = ev.physical_keycode
+		if k == save.keys[6] or k == KEY_ESCAPE: back()
+		elif state == "dive":
+			if k == save.keys[5]: cut()
+		elif state == "sort" and k in [KEY_Q, KEY_W, KEY_UP]: nav(Vector2.UP)
+		elif state == "sort" and k in [KEY_E, KEY_S, KEY_DOWN]: nav(Vector2.DOWN)
+		elif state == "sort" and k == KEY_R: rinse()
+		elif k in [save.keys[0], KEY_UP]: nav(Vector2.UP)
+		elif k in [save.keys[1], KEY_DOWN]: nav(Vector2.DOWN)
+		elif k in [save.keys[2], KEY_LEFT]: nav(Vector2.LEFT)
+		elif k in [save.keys[3], KEY_RIGHT]: nav(Vector2.RIGHT)
+		elif k in [KEY_SPACE, KEY_ENTER]: accept()
+	elif ev is InputEventJoypadButton and ev.pressed:
+		last_input = "pad"
+		mouse_aim = false
+		var b: int = ev.button_index
+		if b == save.pad[6]: back()
+		elif state == "dive":
+			if b == save.pad[5]: cut()
+		elif b == JOY_BUTTON_A: accept()
+		elif b == JOY_BUTTON_B: back()
+		elif state == "sort" and b == JOY_BUTTON_X: rinse()
+		elif state == "sort" and b == JOY_BUTTON_LEFT_SHOULDER: nav(Vector2.UP)
+		elif state == "sort" and b == JOY_BUTTON_RIGHT_SHOULDER: nav(Vector2.DOWN)
+		elif b >= JOY_BUTTON_DPAD_UP and b <= JOY_BUTTON_DPAD_RIGHT:
+			nav([Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT][b - JOY_BUTTON_DPAD_UP])
+	elif ev is InputEventJoypadMotion and state != "dive" and ev.axis <= JOY_AXIS_LEFT_Y:
+		if absf(ev.axis_value) > 0.6 and not stick_held:
+			stick_held = true
+			last_input = "pad"
+			nav(Vector2(signf(ev.axis_value), 0) if ev.axis == JOY_AXIS_LEFT_X else Vector2(0, signf(ev.axis_value)))
+		elif absf(ev.axis_value) < 0.3:
+			stick_held = false
+
+func dive_touch(ev: InputEvent) -> void:
+	var p: Vector2 = ev.position
+	if ev is InputEventScreenDrag:
+		if ev.index == touch_move: touch_vec = p - touch_from
+	elif ev.pressed:
+		if Rect2(278,14,42,24).has_point(p): set_state("pause")
+		elif overload > 0 and Rect2(120,74,80,36).has_point(p): cut()
+		elif p.distance_to(Vector2(246,158)) < 16: cut()
+		else:
+			touch_move = ev.index
+			touch_from = p
+			touch_vec = Vector2.ZERO
+	else:
+		if ev.index == touch_move: touch_move = -1
+
+# ---------- checks ----------
+func self_test() -> void:
+	var sq: Array = []
+	for p in [Vector2(0,0),Vector2(10,0),Vector2(20,0),Vector2(20,10),Vector2(20,20),Vector2(10,20),Vector2(0,20),Vector2(0,10),Vector2(0,2)]: sq.append(p)
+	var ok := find_loop(sq).size() > 2 and find_loop(sq.slice(0,6)).is_empty()
+	ok = ok and payout(12,0) == 120 and payout(13,0) == -10 and payout(12,1) == 12 and payout(1,2) == 2
+	start_dive()
+	items = [{"p":Vector2(10,10),"k":12,"s":0,"memory":false}]
+	catch_in(find_loop(sq))
+	ok = ok and haul.size() == 1
+	set_state("sort"); sel = 0; var before: int = save.coins; drop_in(0)
+	ok = ok and save.coins == before + 120 and state == "summary"
+	start_dive(); air = 0.01; dive_step(0.05)
+	ok = ok and state == "summary" and haul.is_empty()
+	start_dive()
+	for i in 12: haul.append({"k":9,"s":0,"memory":false})
+	overload = 0.01; dive_step(0.05)
+	ok = ok and state == "summary"
+	print("SELFTEST ", "PASS" if ok else "FAIL")
+	get_tree().quit(0 if ok else 1)
+
+func screenshots() -> void:
+	save.seen = true
+	for s in ["menu","shore","dive","sort","shop","options"]:
+		if s == "dive":
+			start_dive()
+			pos = Vector2(150, 250); face = Vector2(1, 0.25).normalized()
+			enemies = [{"p":Vector2(215,262),"k":1,"hp":3,"cool":0.0,"flash":0.0,"back":Vector2.ZERO}]
+		elif s == "sort":
+			haul = [{"k":12,"s":0,"memory":false,"clean":true},{"k":1,"s":1,"memory":false},{"k":3,"s":2,"memory":false}]
+			sel = 0
+			set_state(s)
+		else: set_state(s)
+		await get_tree().create_timer(0.3).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("res://shot_%s.png" % s)
+	get_tree().quit()
