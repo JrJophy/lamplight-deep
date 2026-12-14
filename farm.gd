@@ -283,7 +283,7 @@ func offer() -> String:
 		if not has_path(p): return p
 	return ""
 
-func add_path(p: String, bees := false) -> void:
+func add_path(p: String) -> void:
 	if f.paths.is_empty():
 		f.career = p
 		f.guide = 0
@@ -294,14 +294,12 @@ func add_path(p: String, bees := false) -> void:
 		f.seeds["carrot"] = int(f.seeds.get("carrot", 0)) + 6
 		f.seeds["tomato"] = int(f.seeds.get("tomato", 0)) + 3
 	elif p == "rancher":
-		f.pen = maxi(1, int(f.pen))
+		f.pen = maxi(2, int(f.pen))   # room to grow past the starting seven
 		f.feed = int(f.feed) + 10
-		if bees:
-			f.flowers = maxi(3, int(f.flowers))
-			for i in 2: add_animal("hive")
-		else:
-			for i in 2: add_animal("cow")
-			for i in 3: add_animal("hen")
+		f.flowers = maxi(3, int(f.flowers))
+		for i in 2: add_animal("cow")
+		for i in 3: add_animal("hen")
+		for i in 2: add_animal("hive")
 	if p != "fisher": save.tut = -1
 	new_quest()
 	write_save()
@@ -1360,10 +1358,10 @@ func draw_screen() -> void:
 			var o := offer()
 			text("A NEW WAY OF LIFE" if adding else "HOW WILL YOU LIVE?", 160, 17, Color("ffd850"), 2, true)
 			var y := 32
-			for c in [["fisher", "FISHER - BOAT, NET, SPEARGUN", false], ["farmer", "FARMER - A FIELD AND SEEDS", false], ["rancher", "RANCHER - COWS AND HENS", false], ["rancher", "RANCHER - BEES AND FLOWERS", true], ["woodcutter", "WOODCUTTER - AN AXE AND THE FOREST", false]]:
+			for c in [["fisher", "FISHER - BOAT, NET, SPEARGUN"], ["farmer", "FARMER - A FIELD AND SEEDS"], ["rancher", "RANCHER - COWS, HENS AND BEES"], ["woodcutter", "WOODCUTTER - AN AXE AND THE FOREST"]]:
 				if adding and c[0] != o: continue
 				btn(Rect2(50, y, 220, 17), c[1], func():
-					add_path(c[0], c[2])
+					add_path(c[0])
 					set_state("shore"))
 				y += 20
 			if adding: btn(Rect2(130, 148, 60, 14), "NOT NOW", func(): set_state("shore"))
@@ -1443,7 +1441,7 @@ func draw_screen() -> void:
 			hud.draw_rect(Rect2(0, 169, W, 11), Color("1a2038"))
 			text("NIA: " + hint, 160, 172, Color("80e8a0"), 1, true)
 	if state == "paths":
-		var about := ["DIVE FOR FISH AND TREASURE WITH A NET.", "GROW CROPS IN YOUR OWN FIELD.", "KEEP COWS AND HENS. SELL MILK AND EGGS.", "KEEP BEES AMONG FLOWERS. SELL HONEY.", "CUT TREES AND SELL LOGS. MIND THE WOLVES."]
+		var about := ["DIVE FOR FISH AND TREASURE WITH A NET.", "GROW CROPS IN YOUR OWN FIELD.", "KEEP COWS, HENS AND BEES. SELL MILK, EGGS AND HONEY.", "CUT TREES AND SELL LOGS. MIND THE WOLVES."]
 		if f.paths.is_empty() and focus < about.size(): nia_box("CHOOSE YOUR LIFE. " + about[focus], 133)
 	if state in ["shore", "dive"]: weather()
 
@@ -1772,7 +1770,7 @@ func farm_test() -> void:
 			for i in 900: routine(1.0 / 30); if_step(w)
 			if w.p.distance_to(goal) > 31: print("STUCK ", id, " at ", w.p, " going to ", goal); ok = false
 	# hearts: once a day, loved beats liked, stories need both hearts and goods
-	f.hearts = {}; f.story = {}; f.today = {}; f.barn = {"egg": 3}; save.coins = 100
+	f.hearts = {}; f.story = {}; f.today = {}; f.barn = {"egg": 3}; save.coins = 100; f.owed = 0
 	talk_to(1); ok = ok and state == "friend" and f.hearts["1"] == 2
 	talk_to(1); ok = ok and f.hearts["1"] == 2
 	gift("egg"); ok = ok and f.hearts["1"] == 10 and have("egg") == 2
