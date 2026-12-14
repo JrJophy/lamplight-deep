@@ -4,6 +4,11 @@ extends RefCounted
 const PAL := {"w":"ffffff","l":"c8d0e0","g":"8890a4","d":"4a4858","k":"181020","b":"a86830","B":"6b3f22","t":"e0b070","y":"f8d048","o":"f08830","r":"d8404c","R":"982838","G":"58b048","D":"2f7038","u":"4890e0","U":"2a4a90","p":"e890b8","P":"9858c0","c":"70e0e8","s":"f0b48a"}
 
 const ART := {
+	"bone": ["................","..ww........ww..",".wwww......wwww.",".wwwwwwwwwwwwww.","..wwwwwwwwwwww..",".wwwwwwwwwwwwww.",".wwww......wwww.","..ww........ww.."],
+	"play": ["................","....GG..........","....GGGG........","....GGGGGG......","....GGGGGGGG....","....GGGGGGGGGG..","....GGGGGGGG....","....GGGGGG......","....GGGG........","....GG.........."],
+	"gear": ["......ll........","..ll..ll..ll....","..llllllllll....","...lllddlll.....",".lllld..dllll...",".lllld..dllll...","...lllddlll.....","..llllllllll....","..ll..ll..ll....","......ll........"],
+	"info": [".....uuuu.......","...uuuuuuuu.....","..uuuuwwuuuu....","..uuuuuuuuuu....","..uuuwwwuuuu....","..uuuuwwuuuu....","..uuuuwwuuuu....","..uuuwwwwuuu....","...uuuuuuuu.....",".....uuuu......."],
+	"quit": ["................","..rr......rr....","..rrr....rrr....","...rrr..rrr.....","....rrrrrr......",".....rrrr.......","....rrrrrr......","...rrr..rrr.....","..rrr....rrr....","..rr......rr...."],
 	"tank": [".....ll.........","....dggd........","...uuuuuu.......","..uwuuuuUU......","..uwuuuuUU......","..uwuuuuUU......","..uuuuuuUU......","..yyyyyyyy......","..uwuuuuUU......","..uuuuuuUU......","...uuuuUU......."],
 	"fins": ["..kk........kk..",".GGGG......GGGG.",".GGGG......GGGG.",".GwGG......GwGG.","..GG........GG..","..GG........GG..",".GGGG......GGGG.","GGGGGG....GGGGGG","GDGGDG....GDGGDG","D.DD.D....D.DD.D"],
 	"net": ["....bbbbbb......","..bbl.l.l.bb....",".bl.l.l.l.l.b...",".b.l.l.l.l.lb...",".bl.l.l.l.l.b...","..bbl.l.l.bb....","....bbbbbb......","..........bb....","...........bb...","............bb.."],
@@ -53,7 +58,7 @@ const ART := {
 static func key_for(label: String) -> String:
 	for pair in [["AIR TANK","tank"],["FINS","fins"],["NET SIZE","net"],["NET STRENGTH","bag"],["LAMP OIL","oil"],["FLOOR LAMP","floor_lamp"],["GUN DAMAGE","dmg"],["FIRE RATE","rate"],["GUN RANGE","range"],["SPEARGUN","gun0"],["TWIN","gun1"],["SCATTER","gun2"],["SHOCK","gun3"],["LAMP","lamp"],
 			["FISH BREAD","bread"],["SOUP","soup"],["HONEY CAKE","cake"],["CHARM","charm"],["RUG","rug"],["POT PLANT","pot_plant"],["PAINTING","painting"],["BIG BED","big_bed"],["FISH TANK","fish_tank"],["TROPHY","gold_trophy"],
-			["FLOWER","flower_seeds"],["CARROT","carrot"],["POTATO","potato"],["TOMATO","tomato"],["CABBAGE","cabbage"],["FERTIL","fertiliser"],["HORSE FEED","horse_feed"],["ANIMAL FEED","animal_feed"],["HORSE","horse"],["WAGON","wagon"],
+			["FLOWER","flower_seeds"],["CARROT","carrot"],["POTATO","potato"],["TOMATO","tomato"],["CABBAGE","cabbage"],["FERTIL","fertiliser"],["HORSE FEED","horse_feed"],["ANIMAL FEED","animal_feed"],["HORSE","horse"],["WAGON","wagon"],["BONE","bone"],
 			["HOE","hoe"],["REPAIR CAN","can"],["SICKLE","sickle"],["HAMMER","hammer"],["AXE","axe"],["GUARD","guard"],["PEN","pen"],["CHEESE","cheese"],["MEAT","meat_room"],["LOGS","sell_logs"]]:
 		if pair[0] in label: return pair[1]
 	return ""

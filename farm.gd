@@ -24,6 +24,21 @@ const MC := preload("res://mc.gd")
 const ICONS := preload("res://icons.gd")
 const SKY_WAIT := 0.8   # lie down first
 const SKY_SECS := 3.5
+# kind, name, coat, stripe, belly, home
+const PETS := [
+	["cat", "GINGER", "f09830", "c87018", "fff0d8", Vector2(130, 322)],
+	["cat", "SOOT", "383848", "282834", "585868", Vector2(215, 300)],
+	["cat", "TABBY", "a08868", "6c5440", "e8dcc8", Vector2(440, 160)],
+	["cat", "PATCH", "f4f0e8", "e08830", "484048", Vector2(660, 300)],
+	["dog", "BISCUIT", "d8a058", "b88040", "f8e8c8", Vector2(1180, 295)],
+	["dog", "BRUNO", "7a4a28", "5c3418", "c89868", Vector2(1150, 160)],
+	["dog", "SKY", "9098a8", "606878", "f4f4f8", Vector2(520, 295)]]
+const PET_ART := {
+	"cat": [".........k.k", "c........ccc", ".c.......cEc", "..c.....cccw", "..cccccccww.", "..ccsccscc..", "..cccccccc..", "..c.c..c.c.."],
+	"dog": ["........dd..", ".......cccd.", "c......cEccw", ".c.....cccww", "..ccccccccw.", "..ccsssccc..", "..cwwwwccc..", "..c.c...c.c."]}
+const CAT_FISH := 10
+const DOG_BONE := 12
+const STALL_FRONT := Vector2(170, 326)
 const NPCS := preload("res://npcs.gd")
 const PATHS := ["fisher", "farmer", "rancher", "woodcutter"]
 const PLOTS := 18
@@ -40,6 +55,7 @@ var last_clock := 0.0
 var store_tab := 0
 var slot := 1
 var doomed := 0
+var full_note := false
 var help_tab := 0
 var help_from := "menu"
 var mc: Dictionary = {}      # animation frames of the chosen character
@@ -47,6 +63,7 @@ var friend := 1            # villager being talked to
 var friend_says := ""
 var friend_glad := 0.0
 var sky_at := -10.0
+var pet_at: Array = []       # where each animal is now
 var sky_from := 0.0
 var sky_to := 0.0
 var npc_art: Dictionary = {}  # NPC frames, drawn the first time they are needed
@@ -88,6 +105,13 @@ func _ready() -> void:
 		f.career = "fisher"
 	show_goal = has_path("fisher")
 	tex.tree = big_tree()
+	for i in PETS.size():
+		var pet: Array = PETS[i]
+		for n in 2:
+			var rows: Array = PET_ART[pet[0]].duplicate()
+			if n == 1: rows[7] = rows[7].replace("c.c", ".cc")   # the step
+			tex["pet%d_%d" % [i, n]] = sprite(rows, {"c": pet[2], "s": pet[3], "w": pet[4], "d": pet[3], "E": "20242c", "k": pet[3]})
+		pet_at.append(pet[5])
 	for k in ICONS.ART:
 		tex["i_" + k] = sprite(ICONS.ART[k].map(func(row): return row.left(16).rpad(16, ".")), ICONS.PAL)
 	if f.gender != "": wear_look(f.gender)
@@ -95,6 +119,9 @@ func _ready() -> void:
 	last_clock = save.clock
 	if "--test2" in args: farm_test()
 	elif "--shots2" in args: farm_shots()
+	if Engine.has_meta("start"):
+		Engine.remove_meta("start")
+		play_start()
 
 func testing() -> bool:
 	for a in OS.get_cmdline_user_args():
@@ -186,6 +213,39 @@ func export_character() -> void:
 	cast.save_png("res://assets/cast.png")
 	get_tree().quit()
 
+# ---------- main menu ----------
+func play_start() -> void:
+	if save.seen: return set_state("shore")
+	story = "THE SEA TOOK YOUR TOWN IN ONE NIGHT. YOU CAME BACK WITH A LAMP AND TWO BARE HANDS. BUILD A LIFE HERE."
+	story_next = "shore"
+	save.seen = true
+	set_state("story")
+
+# the current slot if it is untouched, else the first empty one
+func new_game() -> void:
+	if f.paths.is_empty(): return play_start()
+	for n in [1, 2, 3]:
+		if n != slot and not FileAccess.file_exists(save_file(n)): return use_slot(n)
+	full_note = true
+	set_state("saves")
+
+func stone(r: Rect2, label: String, action: Callable) -> void:
+	var on := buttons.size() == focus and last_input != "touch"
+	hud.draw_rect(r.grow(1), Color("ffffff") if on else Color("101014"))
+	hud.draw_rect(r, Color("7880a0") if on else Color("707074"))
+	hud.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), Color("b0b0b8"))
+	hud.draw_rect(Rect2(r.position.x, r.end.y - 3, r.size.x, 3), Color("48484c"))
+	for i in int(r.size.x / 7):   # speckled rock
+		hud.draw_rect(Rect2(r.position + Vector2(3 + i * 7, 4 + (i * 5) % int(r.size.y - 8)), Vector2(2, 1)), Color(0, 0, 0, 0.18))
+	if label != "": text(label, r.get_center().x, r.get_center().y - 2, Color("ffff80") if on else Color.WHITE, 1, true)
+	buttons.append({"r": r, "a": action})
+
+func icon_button(at: Vector2, icon: String, label: String, action: Callable) -> void:
+	var on := buttons.size() == focus and last_input != "touch"
+	stone(Rect2(at, Vector2(20, 20)), "", action)
+	hud.draw_texture(tex["i_" + icon], at + Vector2(1, 2))
+	if on: text(label, clampf(at.x + 10, 24, W - 24), at.y - 9, Color("ffff80"), 1, true)
+
 # ---------- save files ----------
 func save_file(n: int) -> String: return "user://save.json" if n == 1 else "user://save_%d.json" % n
 func farm_file(n: int) -> String: return "user://farm.json" if n == 1 else "user://farm_%d.json" % n
@@ -195,7 +255,7 @@ func new_farm() -> void:
 	for i in PLOTS: plots.append({"owned": false, "soil": 0, "crop": "", "age": 0.0, "wet": false, "fert": false})
 	f = {"paths": [], "day": 1, "barn": {}, "plots": plots, "seeds": {}, "fert": 0, "tools": {"hoe": 30, "can": 40, "sickle": 30, "hammer": 10, "axe": 40},
 		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0},
-		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}, "loan": {}, "notice": "", "ban": 0, "tally": {}}
+		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}, "loan": {}, "notice": "", "ban": 0, "tally": {}, "pets": {}, "cat_food": 0, "dog_food": 0}
 
 func load_farm() -> void:
 	if testing() or not FileAccess.file_exists(farm_file(slot)): return
@@ -218,6 +278,7 @@ func write_save() -> void:
 
 func use_slot(n: int) -> void:
 	write_save()
+	Engine.set_meta("start", true)   # go straight into the game after the reload
 	FileAccess.open("user://slot.txt", FileAccess.WRITE).store_string(str(n))
 	get_tree().reload_current_scene()
 
@@ -357,7 +418,12 @@ func adjust_catch(before: int) -> void:
 
 func surface() -> void:
 	bump("dive", 1)
-	bump("fish", (haul + stowed).filter(func(i): return i.has("fish")).size())
+	var landed := (haul + stowed).filter(func(i): return i.has("fish")).size()
+	bump("fish", landed)
+	var helped := landed * perk("cat") * 3   # your cat herds them into the net
+	if helped > 0:
+		save.coins += helped
+		say("YOUR CAT HELPED: +%d" % helped)
 	var before: int = save.coins
 	super.surface()
 	adjust_catch(before)
@@ -446,7 +512,10 @@ func interact() -> void:
 	if what == "":
 		if hpos.y < 8: return
 		var w = near_friend()
-		if w != null and near_secret() == null and near_spot() == null: return talk_to(w.c)
+		if near_secret() == null and near_spot() == null:
+			if near_pet() >= 0: return feed_pet(near_pet())
+			if hpos.distance_to(STALL_FRONT) < 24: return buy_cat_fish()
+			if w != null: return talk_to(w.c)
 		super.interact()
 		return
 	if what.begins_with("SWING"):
@@ -483,6 +552,7 @@ func interact() -> void:
 		if not wear("sickle"): return
 		var n := stock(p.crop, maxi(1, int(round((1.5 if p.fert else 1.0) * mult(1)))))
 		if not p.crop in f.grown: f.grown.append(p.crop)
+		if randf() < 0.2 * perk("cat"): n += stock(p.crop, 1)   # no mice in your field
 		say("+%d %s" % [n, p.crop.to_upper()])
 		bump("harvest", 1)
 		p.crop = ""
@@ -551,6 +621,7 @@ func collect() -> void:
 			if randf() < 0.6: stock("wax", 1)
 		if extra > 0 and randf() < extra: amount = 2
 		elif extra < 0 and randf() < -extra: amount = 0
+		if randf() < 0.15 * perk("dog"): amount += 1   # calm, guarded animals give more
 		n += stock(ANIMALS[a.kind][1], amount)
 	say("COLLECTED %d." % n)
 	bump("collect", n)
@@ -716,6 +787,69 @@ func draw_sky() -> void:
 	text("SLEEPING..." if k < 0.95 else ("GOOD MORNING!" if sky_to > 0.25 and sky_to < 0.5 else "GOOD EVENING!"), 160, 170, Color("ffd850"), 1, true)
 	buttons.clear()
 	buttons.append({"r": Rect2(0, 0, W, H), "a": func(): sky_at = -10.0})
+
+# ---------- pets: feed a stray for three days and it is yours ----------
+func love(i: int) -> int: return int(f.pets.get(str(i), 0))
+
+# how strongly the best cat or dog helps: 0 none, 1 to 3
+func perk(kind: String) -> int:
+	var best := 0
+	for i in PETS.size():
+		if PETS[i][0] == kind: best = maxi(best, love(i) - 2)
+	return best
+
+func near_pet() -> int:
+	for i in pet_at.size():
+		if not f.today.has("pet%d" % i) and pet_at[i].distance_to(hpos) < 22: return i
+	return -1
+
+func feed_pet(i: int) -> void:
+	if f.today.has("pet%d" % i): return   # one meal a day
+	var kind: String = PETS[i][0]
+	var food := kind + "_food"
+	if int(f[food]) <= 0:
+		play("bad")
+		return say("%s LOOKS HUNGRY. BUY %s." % [PETS[i][1], "CAT FISH AT THE FISH STALL" if kind == "cat" else "A DOG BONE AT THE BUTCHER"])
+	f[food] = int(f[food]) - 1
+	f.today["pet%d" % i] = true
+	f.pets[str(i)] = mini(5, love(i) + 1)
+	play("win")
+	if love(i) == 3: say("%s IS YOURS NOW! %s" % [PETS[i][1], "CATS HELP FISHING AND FARMING." if kind == "cat" else "DOGS GUARD TREES AND ANIMALS."])
+	else: say("%s LOVES IT. HEARTS %d/5" % [PETS[i][1], love(i)])
+	write_save()
+
+func buy_cat_fish() -> void:
+	if save.coins < CAT_FISH: return say("CAT FISH COSTS %d." % CAT_FISH)
+	save.coins -= CAT_FISH
+	f.cat_food = int(f.cat_food) + 1
+	play("coin")
+	say("CAT FISH: %d IN YOUR BAG." % f.cat_food)
+	write_save()
+
+# yours follow you about; strays potter near home
+func pet_step(dt: float) -> void:
+	var behind := -Vector2.RIGHT if hdir == "right" else (Vector2.RIGHT if hdir == "left" else (Vector2.DOWN if hdir == "up" else Vector2.UP))
+	var n := 0
+	for i in pet_at.size():
+		if love(i) < 3:
+			pet_at[i] = PETS[i][5] + Vector2(sin(t * 0.4 + i * 2.0) * 9.0, 0)
+			continue
+		var to := hpos + behind * (15.0 + n * 9.0)
+		n += 1
+		if pet_at[i].distance_to(to) > 220: pet_at[i] = to
+		elif pet_at[i].distance_to(to) > 3: pet_at[i] = pet_at[i].move_toward(to, 70 * dt)
+
+func draw_pet(i: int) -> void:
+	var at: Vector2 = pet_at[i]
+	var moving: bool = love(i) >= 3 and at.distance_to(hpos) > 30
+	var left := hpos.x < at.x if love(i) >= 3 else cos(t * 0.4 + i * 2.0) < 0
+	var tx: Texture2D = tex["pet%d_%d" % [i, int(t * 8) % 2 if moving or love(i) < 3 else 0]]
+	draw_rect(Rect2(at.x - 6, at.y - 2, 12, 3), Color(0, 0, 0, 0.25))
+	draw_set_transform(at.round() - draw_cam, 0, Vector2(-1 if left else 1, 1))
+	draw_texture(tx, Vector2(-tx.get_width() / 2.0, -tx.get_height() + 1))
+	draw_set_transform(-draw_cam)
+	for h in love(i):   # a row of little hearts
+		draw_rect(Rect2(at.x - 10 + h * 4, at.y - 15, 3, 2), Color("e85068"))
 
 # ---------- the bank ----------
 func borrow(i: int) -> void:
@@ -998,6 +1132,7 @@ func hub_step(dt: float) -> void:
 				w.wait = 0.5
 		routine(dt)
 	super.hub_step(dt)
+	pet_step(dt)
 
 func forest_step(dt: float) -> void:
 	if chop > 0:
@@ -1014,6 +1149,10 @@ func forest_step(dt: float) -> void:
 			play("bad")
 		return
 	wolf = wolf.move_toward(hpos, 44 * dt)
+	if perk("dog") > 0 and wolf.distance_to(hpos) < 34:
+		wolf = Vector2.INF
+		play("snap")
+		return say("YOUR DOG CHASES THE WOLF AWAY!")
 	if wolf.distance_to(hpos) < 8: mauled()
 
 func mauled() -> void:
@@ -1151,6 +1290,7 @@ func store_items() -> Array:
 		if grown_pig() >= 0:
 			list.append(["SELL A PIG (+220)", 0, func(): part_pig(false)])
 			if f.butchery: list.append(["CUT A PIG (MEAT)", 0, func(): part_pig(true)])
+	if store_tab == 3: list.append(["DOG BONE (%d)" % f.dog_food, DOG_BONE, func(): f.dog_food = int(f.dog_food) + 1])
 	return list
 
 func buy_item(entry: Array) -> void:
@@ -1241,6 +1381,7 @@ func go_dive() -> void:
 # ---------- loop, menu and drawing ----------
 func set_state(s: String) -> void:
 	sky_at = -10.0
+	if s != "saves": full_note = false
 	if s == "shore" and died:
 		died = false
 		chop = -1.0
@@ -1365,6 +1506,7 @@ var fade := 1.0
 func tint(code: String) -> Color: return Color(Color(code), fade)
 
 func town_extras(list: Array) -> void:
+	for i in pet_at.size(): list.append([pet_at[i].y, "call", pet_at[i], draw_pet.bind(i)])
 	var behind := state == "shore" and Rect2(BARN_DOOR.x - 46, BARN_DOOR.y - 84, 116, 40).has_point(hpos)
 	list.append([BARN_DOOR.y, "call", BARN_DOOR, func():
 		fade = 0.45 if behind else 1.0
@@ -1657,23 +1799,20 @@ func draw_screen() -> void:
 					set_state("shore"))
 		"menu":
 			logo(9)
-			var y := 80
-			var items := [["PLAY" if f.paths.is_empty() else "CONTINUE", func():
-				if save.seen: set_state("shore")
-				else:
-					story = "THE SEA TOOK YOUR TOWN IN ONE NIGHT. YOU CAME BACK WITH A LAMP AND TWO BARE HANDS. BUILD A LIFE HERE."
-					story_next = "shore"
-					save.seen = true
-					set_state("story")], ["SAVE FILES", func(): set_state("saves")], ["HOW TO PLAY", func():
+			text("NOW WITH CATS AND DOGS!", 248, 66 + sin(t * 3) * 1.5, Color("ffff40"), 1, true)
+			stone(Rect2(80, 84, 160, 16), "NEW GAME", new_game)
+			stone(Rect2(80, 104, 160, 16), "SAVE FILES", func(): set_state("saves"))
+			stone(Rect2(80, 124, 160, 16), "HOW TO PLAY", func():
 				help_from = "menu"
-				set_state("help")], ["OPTIONS", func(): set_state("options")], ["CREDITS", func(): set_state("credits")]]
-			if not OS.has_feature("web"): items.append(["QUIT", func(): get_tree().quit()])
-			for it in items:
-				btn(Rect2(110, y, 100, 13), it[0], it[1])
-				y += 15
+				set_state("help"))
+			if not f.paths.is_empty(): icon_button(Vector2(8, 154), "play", "CONTINUE", play_start)
+			icon_button(Vector2(32, 154), "gear", "OPTIONS", func(): set_state("options"))
+			icon_button(Vector2(268, 154), "info", "CREDITS", func(): set_state("credits"))
+			if not OS.has_feature("web"): icon_button(Vector2(292, 154), "quit", "QUIT", func(): get_tree().quit())
 		"saves":
 			panel(Rect2(10, 14, 300, 152))
 			text("SAVE FILES", 160, 20, Color("ffd850"), 2, true)
+			if full_note: text("ALL SLOTS ARE FULL. DELETE ONE FOR A NEW GAME.", 160, 34, Color("ff8080"), 1, true)
 			for n in [1, 2, 3]:
 				var y: int = 6 + n * 36
 				text(slot_text(n) + ("  (IN USE)" if n == slot else ""), 160, y, Color("ffe060") if n == slot else Color.WHITE, 1, true)
@@ -1752,8 +1891,13 @@ func draw_screen() -> void:
 						var tag: Vector2 = w.p - hub_cam()
 						text(NPCS.CAST[w.c][0], tag.x, tag.y + 3, Color("80e8a0"), 1, true)
 				var pal = near_friend()
-				if pal != null and near_secret() == null and near_spot() == null and farm_action() == "":
-					btn(Rect2(100, 142, 120, 16), "TALK TO " + NPCS.CAST[pal.c][0], interact)
+				if near_secret() == null and near_spot() == null and farm_action() == "":
+					var pet := near_pet()
+					var words := ""
+					if pet >= 0: words = "FEED %s (%d)" % [PETS[pet][1], f[PETS[pet][0] + "_food"]]
+					elif hpos.distance_to(STALL_FRONT) < 24: words = "BUY CAT FISH %d (%d)" % [CAT_FISH, f.cat_food]
+					elif pal != null: words = "TALK TO " + NPCS.CAST[pal.c][0]
+					if words != "": btn(Rect2(90, 142, 140, 16), words, interact)
 				night_life()
 				if f.notice != "":
 					panel(Rect2(40, 52, 240, 64), Color("4a2030"))
@@ -2007,7 +2151,7 @@ func farm_test() -> void:
 		if SPOTS[i][2] < 12: continue
 		if SPOTS[i][2] > 15: continue
 		save.clock = 0.5; enter(i); ipos = Vector2(160, 92); use_room()
-		ok = ok and state == "store" and store_tab == SPOTS[i][2] - 12 and not store_items().is_empty() == (store_tab != 3 or grown_pig() >= 0 or has_path("rancher"))
+		ok = ok and state == "store" and store_tab == SPOTS[i][2] - 12 and not store_items().is_empty() == true
 		await get_tree().process_frame
 	# day turns at 06:00, and sleeping through the night counts once
 	var d0: int = f.day; last_clock = 0.249; save.clock = 0.251; _process(0.0); ok = ok and f.day == d0 + 1
@@ -2184,6 +2328,20 @@ func farm_test() -> void:
 		for item in displays():
 			if item[3] == "" or not tex.has(item[3]): print("NO PICTURE: ", item[0]); ok = false
 		ipos = display_at(0); await get_tree().process_frame
+	# pets: strays can be reached, three meals make one yours, and it helps
+	f.pets = {}; f.today = {}; f.cat_food = 0; f.dog_food = 0; save.coins = 100
+	for i in PETS.size(): ok = ok and walkable(PETS[i][5] + Vector2(0, 4))
+	ok = ok and walkable(STALL_FRONT) and perk("cat") == 0
+	feed_pet(0); ok = ok and love(0) == 0
+	for day in 3: buy_cat_fish(); feed_pet(0); buy_cat_fish(); feed_pet(0); f.today = {}; f.cat_food = 0
+	ok = ok and love(0) == 3 and perk("cat") == 1 and perk("dog") == 0
+	set_state("shore"); hpos = Vector2(400, 139); pet_at[0] = hpos + Vector2(100, 0)
+	for k in 200: pet_step(0.05)
+	ok = ok and pet_at[0].distance_to(hpos) < 30
+	f.pets["4"] = 5; hpos = Vector2(300, -100); wolf = hpos + Vector2(20, 0); forest_step(0.05); ok = ok and wolf == Vector2.INF
+	await get_tree().process_frame
+	set_state("menu"); await get_tree().process_frame; ok = ok and buttons.size() >= 6
+	f.pets = {}
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 
