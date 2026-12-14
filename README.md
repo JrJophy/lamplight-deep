@@ -10,7 +10,7 @@ On a phone, open the link, turn sideways and use "Add to Home screen".
 | Controller | left stick | right stick | hold A (RT: long) | B | Start |
 | Phone | drag | follows swim | always out (LONG button) | CUT button | II |
 
-The town is walkable: gear, net and gun shops, an aquarium, a logbook, and the market at the pier end. Each dive a customer asks for fish (they glow yellow). All of them pays the full daily pay, half or more pays half, less pays nothing.
+The town is a walkable top-down map: gear, net and gun shops, an aquarium, a logbook, and the market at the pier end. Each dive a customer asks for fish (they glow yellow). All of them pays the full daily pay, half or more pays half, less pays nothing.
 
 Built with Godot 4.8 (MIT). Art and music are generated in code (`main.gd`).
 Check: `godot --headless -- --test`

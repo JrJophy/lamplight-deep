@@ -34,9 +34,8 @@ const KINDS := [
 const FISH := [["SPRAT",6,1,0.0,"a8c8e0"],["RED SNAPPER",14,2,0.0,"e0604a"],["BLUE TANG",18,2,0.15,"3a80e0"],["PUFFER",28,4,0.3,"d8c060"],["MOONFISH",40,3,0.45,"d8d8f8"],["VIOLET RAY",60,6,0.6,"9a60c8"],["GHOST FISH",90,2,0.75,"a0f8e0"],["LANTERN KOI",200,3,0.2,"ffb820"]]
 const EVENTS := ["","GOLDEN TIDE! RICHER FINDS TODAY.","BLACK WATER. WEAK LAMP, TRIPLE COMBOS.","SHOAL RUSH! FISH EVERYWHERE.","A HUGE SHARK GUARDS A HOARD BELOW."]
 const PEOPLE := ["BAKER ANA","OLD TOMAS","MIRA THE BRIDE","DOCTOR VELL","LITTLE PIP"]
-const HUB_W := 960
-# x, label, shop id (-1 dive, 3 aquarium, 4 logbook)
-const SPOTS := [[90,"GEAR SHOP",2],[240,"NET SHOP",1],[390,"GUN SHOP",0],[520,"AQUARIUM",3],[640,"LOGBOOK",4],[880,"DIVE",-1]]
+# door position, label, shop id (-1 dive, 3 aquarium, 4 logbook)
+const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,200),"AQUARIUM",3],[Vector2(384,200),"LOGBOOK",4],[Vector2(240,296),"DIVE",-1]]
 const KEEPERS := ["SMITH BRAN","NET-MAKER OLA","OLD DIVER FINN"]
 const GREET := [["POINTY END GOES AT THE FISH, FRIEND.","BACK AGAIN? THE EELS MUST LOVE YOU."],["EVERY KNOT HERE I TIED MYSELF.","A GOOD NET FORGIVES A BAD SWIMMER."],["BREATHE EASY. WELL, UP HERE YOU CAN.","I DOVE FOR FORTY YEARS. KEPT MOST OF MY TOES."]]
 const BROKE := ["COINS FIRST, HERO.","NOT WITH THOSE POCKETS.","COME BACK RICHER."]
@@ -91,8 +90,9 @@ var items: Array = []
 var fish: Array = []
 var event := 0
 var bonus := 0
-var hx := 860.0
-var hface := 1.0
+var hpos := Vector2(240, 284)
+var hdir := "down"
+var hstep := 0.0
 var walkers: Array = []
 var shop_id := 0
 var shop_line := ""
@@ -138,6 +138,7 @@ func _ready() -> void:
 	make_art()
 	make_fish_art()
 	make_people()
+	make_walkers()
 	make_audio()
 	var cl := CanvasLayer.new()
 	add_child(cl)
@@ -233,7 +234,26 @@ func make_people() -> void:
 	for i in CLOTHES.size():
 		tex["man%d" % i] = sprite(rows, {"h":["5a3a22","c8c0b0","2a2030","b8702a"][i%4],"s":"f0b48a","E":"20202a","m":"a85050","c":CLOTHES[i],"p":"3a4460","b":"4a2a1a"})
 	for i in 5:
-		walkers.append({"x":randf_range(40, 820), "v":[-14.0,14.0][i%2], "c":(i+1)%6, "line":i})
+		walkers.append({"p":Vector2(140 + i*55, [130,150,225][i%3]), "v":Vector2.ZERO, "c":(i+1)%6, "line":i, "d":"down", "wait":randf()*2})
+
+func make_walkers() -> void:
+	var down := ["....hhhh....","..hhhhhhhh..",".hhhhhhhhhh.",".hhsssssshh.",".hsEssssEsh.","..ssssssss..",".cccccccccc.","sccccccccccs","sccccccccccs",".cccccccccc.","..pppppppp.."]
+	var up := ["....hhhh....","..hhhhhhhh..",".hhhhhhhhhh.",".hhhhhhhhhh.",".hhhhhhhhhh.","..hhhhhhhh..",".cccccccccc.","sccccccccccs","sccccccccccs",".cccccccccc.","..pppppppp.."]
+	var side := ["....hhhh....","...hhhhhhh..","..hhhhhhhhh.","..hhhhsssss.","..hhhssssEs.","...hsssssss.","...cccccc...","..cccsccc...","..cccsccc...","...cccccc...","...pppppp..."]
+	var feet := [["..bb....bb..","..bb....bb.."],["..bb....bb..","..bb........"]]
+	var sidefeet := [["....bbbb....","....bbbb...."],["..bbb..bbb..","..bb....bb.."]]
+	for i in CLOTHES.size() + 1:
+		var diver := i == CLOTHES.size()
+		var pal := {"h":"c8862c" if diver else ["5a3a22","c8c0b0","2a2030","b8702a"][i%4],"s":"f0b48a","E":"20202a","c":"d8702c" if diver else CLOTHES[i],"p":"2c5a86" if diver else "3a4460","b":"30c0b0" if diver else "4a2a1a","t":"c8d0e0"}
+		for d in ["down","up","side"]:
+			for f in 2:
+				var rows: Array = {"down":down,"up":up,"side":side}[d].duplicate()
+				rows.append_array((sidefeet if d == "side" else feet)[f])
+				if diver and d == "up":
+					for y in range(6, 10): rows[y] = rows[y].substr(0, 4) + "tttt" + rows[y].substr(8)
+				if diver and d == "side":
+					for y in range(6, 10): rows[y] = ".tt" + rows[y].substr(3)
+				tex["w%d%s%d" % [i, d, f]] = sprite(rows, pal)
 
 func block(img: Image, r: Rect2i, c: Color) -> void:
 	img.fill_rect(r.grow(1), INK)
@@ -642,7 +662,7 @@ func outro(next: String) -> void:
 
 func interact() -> void:
 	for spot in SPOTS:
-		if absf(hx - spot[0]) < 28:
+		if hpos.distance_to(spot[0]) < 24:
 			play("click")
 			if spot[2] < 0: go_dive()
 			elif spot[2] == 3: set_state("aqua")
@@ -653,17 +673,40 @@ func interact() -> void:
 				set_state("shop")
 			return
 
+func walkable(p: Vector2) -> bool:
+	if Rect2(220, 236, 40, 68).has_point(p): return true    # pier
+	if not Rect2(14, 44, 452, 200).has_point(p): return false
+	for spot in SPOTS:
+		if spot[2] >= 0 and Rect2(spot[0].x - 36, spot[0].y - 52, 72, 50).has_point(p): return false
+	return true
+
+func facing(v: Vector2) -> String:
+	if absf(v.x) > absf(v.y): return "right" if v.x > 0 else "left"
+	return "down" if v.y > 0 else "up"
+
 func hub_step(dt: float) -> void:
-	var d := input_dir().x
-	if absf(d) > 0.2:
-		hface = signf(d)
-		hx = clampf(hx + d * 85 * dt, 20, 905)
+	var d := input_dir()
+	if d.length() > 0.2:
+		hdir = facing(d)
+		hstep += dt
+		for axis in [Vector2(d.x, 0), Vector2(0, d.y)]:
+			var to: Vector2 = hpos + axis * 72 * dt
+			if walkable(to): hpos = to
+	else: hstep = 0.0
 	for w in walkers:
-		if absf(w.x - hx) < 30: continue
-		w.x += w.v * dt
-		if w.x < 30 or w.x > 700: w.v = -w.v
-		w.x = clampf(w.x, 30, 700)
-		if randf() < dt * 0.1: w.line = randi() % VILLAGERS.size()
+		if w.p.distance_to(hpos) < 26:
+			w.v = Vector2.ZERO
+			w.d = facing(hpos - w.p)
+			continue
+		w.wait -= dt
+		if w.wait <= 0:
+			w.wait = randf_range(0.8, 2.5)
+			w.v = [Vector2.ZERO, Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN].pick_random() * 20
+			w.line = randi() % VILLAGERS.size()
+			if w.v != Vector2.ZERO: w.d = facing(w.v)
+		var to: Vector2 = w.p + w.v * dt
+		if walkable(to) and to.y < 236: w.p = to
+		else: w.v = Vector2.ZERO
 
 func drop_in(c: int) -> void:
 	if haul.is_empty(): return
@@ -933,14 +976,14 @@ func tut_text() -> String:
 	var touch := last_input == "touch"
 	var pad := last_input == "pad"
 	match save.tut:
-		0: return "WELCOME! WALK TO THE END OF THE PIER AND DIVE." if state == "shore" else ""
+		0: return "WELCOME! STAND AT THE END OF THE PIER AND DIVE." if state == "shore" else ""
 		1: return "DRAG TO SWIM DOWN." if touch else ("SWIM DOWN WITH THE LEFT STICK. RIGHT STICK TURNS THE LAMP." if pad else "SWIM DOWN WITH WASD. THE MOUSE TURNS YOUR LAMP.")
 		2: return "SWIM A FULL CIRCLE AROUND A LUMP." if touch else ("HOLD A AND CIRCLE A LUMP." if pad else "HOLD CLICK OR SPACE AND SWIM A CIRCLE AROUND A LUMP.")
 		3: return "A PIRANHA! SHINE YOUR LAMP ON IT. YOUR GUN FIRES ITSELF."
 		4: return "NET BAR = WEIGHT. AIR BAR = TIME. NOW SWIM UP TO THE TOP."
 		5: return "YOUR FIND IS CRUSTED. PICK IT AND RINSE IT." if state == "sort" else ""
 		6: return "READ THE CLUE AND WEIGHT, THEN PICK A CRATE."
-		7: return "REACH THE GOAL TO CLEAR THE DISTRICT. NOW WALK LEFT INTO A SHOP." if state == "shore" else ""
+		7: return "REACH THE GOAL TO CLEAR THE DISTRICT. NOW WALK UP TO A SHOP DOOR." if state == "shore" else ""
 		8: return "BUY AIR, NETS AND GUNS. PRESS BACK WHEN DONE."
 	return ""
 
@@ -968,69 +1011,110 @@ func put(name: String, x: float, y: float, cx: float, flip := 1.0) -> void:
 	draw_texture(tx, Vector2(-tx.get_width()/2.0, -tx.get_height()))
 	draw_set_transform(Vector2(-cx, 0))
 
-func draw_hub(cx: float) -> void:
-	draw_set_transform(Vector2.ZERO)
-	draw_rect(Rect2(0,0,W,H), Color("7ec8e8"))
-	draw_circle(Vector2(260, 30), 12, Color("fff2a0"))
+func hub_cam() -> Vector2:
+	return Vector2(clampf(hpos.x - W/2.0, 0, 480 - W), clampf(hpos.y - H/2.0, 0, 320 - H)).round()
+
+func walker(c: int, p: Vector2, d: String, moving: bool) -> void:
+	var f := int(t * 6) % 2 if moving else 0
+	var flip := d == "left" or (moving and d in ["up","down"] and int(t * 3) % 2 == 1)
+	var tx: Texture2D = tex["w%d%s%d" % [c, "side" if d in ["left","right"] else d, f]]
+	draw_rect(Rect2(p.x - 5, p.y - 2, 10, 3), Color(0,0,0,0.25))
+	draw_set_transform(p.round() - draw_cam, 0, Vector2(-1 if flip else 1, 1))
+	draw_texture(tx, Vector2(-tx.get_width()/2.0, -tx.get_height() + 1))
+	draw_set_transform(-draw_cam)
+
+var draw_cam := Vector2.ZERO
+
+func draw_town(cam_at: Vector2) -> void:
+	draw_cam = cam_at
+	draw_set_transform(-cam_at)
+	for y in range(0, 256, 16):
+		for x in range(0, 480, 16):
+			draw_rect(Rect2(x, y, 16, 16), Color("78c850") if (x/16 + y/16) % 2 == 0 else Color("70c048"))
+			if (x*7 + y*13) % 112 == 0:
+				for k in [Vector2(3,9),Vector2(6,6),Vector2(9,9)]: draw_rect(Rect2(Vector2(x,y)+k, Vector2(2,3)), Color("388830"))
+	# paths
+	for path in [Rect2(64,100,352,22), Rect2(228,100,24,150), Rect2(80,200,320,22)]:
+		draw_rect(path.grow(1), Color("b89858"))
+		draw_rect(path, Color("e8d090"))
+	# sand, sea, pier
+	draw_rect(Rect2(0,246,480,10), Color("f0e0a0"))
+	draw_rect(Rect2(0,256,480,64), Color("3888c8"))
+	for i in 40:
+		var wp := Vector2(fmod(i*97.0 + t*6, 480), 262 + (i*29) % 54)
+		draw_rect(Rect2(wp, Vector2(8,1)), Color("a8d8f8"))
+	draw_rect(Rect2(216,238,48,70), INK)
+	for y in range(240, 306, 8): draw_rect(Rect2(218, y, 44, 7), Color("b8804a"))
+	# trees round the edge
+	for i in 30:
+		var tp := Vector2(8 + i*16, 30) if i < 30 else Vector2.ZERO
+		tree(tp)
 	for i in 6:
-		var cl := fmod(i*83 + t*4, W+60) - 40
-		draw_rect(Rect2(cl, 24+i*9%30, 30, 6), Color.WHITE)
-	draw_set_transform(Vector2(-cx, 0))
-	draw_rect(Rect2(0, 132, 720, 48), Color("7a5236"))
-	draw_rect(Rect2(0, 132, 720, 4), Color("5fbf4a"))
-	draw_rect(Rect2(720, 148, HUB_W-720, 32), Color("215f8d"))
-	for x in range(720, 920, 24): draw_rect(Rect2(x+8, 136, 5, 44), Color("5a3520"))
-	for x in range(712, 920, 12):
-		draw_rect(Rect2(x, 132, 11, 6), Color("9a6a3e"))
+		tree(Vector2(8, 60 + i*34))
+		tree(Vector2(472, 60 + i*34))
+	# flower beds
+	for i in 24:
+		var fp := Vector2(130 + (i%6)*9, 145 + (i/6)*9) if i < 12 else Vector2(300 + (i%6)*9, 145 + ((i-12)/6)*9)
+		draw_rect(Rect2(fp, Vector2(4,4)), Color("f85858") if i % 2 == 0 else Color("f8e858"))
+		draw_rect(Rect2(fp + Vector2(1,1), Vector2(2,2)), Color.WHITE)
 	for i in 5:
 		var spot = SPOTS[i]
-		var x: float = spot[0]
-		var wall := Color(["8a7048","5c7a70","94504a","3a6a90","69728a"][i])
-		var roof := Color(["4f7a42","3c6480","8c3a4c","27405a","7a5a3a"][i])
-		draw_rect(Rect2(x-35, 75, 70, 57), INK)
-		draw_rect(Rect2(x-34, 76, 68, 56), wall)
-		for j in 18:
-			draw_rect(Rect2(x-42+j*2, 76-j, 84-j*4, 1), roof if j%3 else roof.darkened(0.3))
-		draw_rect(Rect2(x-7, 108, 14, 24), Color("4a2a16"))
-		for wx in [x-27, x+15]:
-			draw_rect(Rect2(wx, 108, 12, 11), INK)
-			draw_rect(Rect2(wx+1, 109, 10, 9), Color("ffd45a"))
-		draw_rect(Rect2(x-27, 90, 54, 11), INK)
-		if i < 3: put("man%d" % i, x+22, 133, cx, -1)
+		var door: Vector2 = spot[0]
+		var roof := Color(["58a058","4878c0","d05048","40a0b0","9068b0"][i])
+		var o := door + Vector2(-34, -54)
+		draw_rect(Rect2(o + Vector2(-3,-1), Vector2(74, 32)), INK)
+		for j in 6: draw_rect(Rect2(o + Vector2(-2, j*5), Vector2(72, 5)), roof if j % 2 == 0 else roof.darkened(0.18))
+		draw_rect(Rect2(o + Vector2(0,30), Vector2(68, 24)), INK)
+		draw_rect(Rect2(o + Vector2(1,30), Vector2(66, 23)), Color("f0e8d0"))
+		draw_rect(Rect2(door + Vector2(-7,-17), Vector2(14, 16)), Color("804828"))
+		draw_rect(Rect2(door + Vector2(2,-9), Vector2(2, 2)), Color("f8d858"))
+		for wx in [-27, 15]:
+			draw_rect(Rect2(door + Vector2(wx,-18), Vector2(12, 10)), INK)
+			draw_rect(Rect2(door + Vector2(wx+1,-17), Vector2(10, 8)), Color("90d0f8"))
+		draw_rect(Rect2(door + Vector2(-26,-38), Vector2(52, 11)), INK)
+		draw_rect(Rect2(door + Vector2(-8,1), Vector2(16, 3)), Color("b89858"))
 	# market stall at the end of the pier
-	draw_rect(Rect2(820, 92, 3, 40), INK)
-	draw_rect(Rect2(866, 92, 3, 40), INK)
-	for j in 6: draw_rect(Rect2(816+j*10, 84, 10, 10), Color("d8502c") if j%2 == 0 else Color("eeeeee"))
-	draw_rect(Rect2(818, 118, 54, 14), Color("6b3f22"))
-	for k in 3: put("f%d" % k, 828+k*17, 119, cx)
+	for j in 5: draw_rect(Rect2(264 + j*8, 268, 8, 12), Color("d8502c") if j % 2 == 0 else Color("eeeeee"))
+	draw_rect(Rect2(263,280,42,14), INK)
+	draw_rect(Rect2(264,281,40,12), Color("9a5c34"))
+	for k in 3:
+		var ft: Texture2D = tex["f%d" % k]
+		draw_texture(ft, Vector2(265 + k*13, 282))
+
+func tree(p: Vector2) -> void:
+	draw_rect(Rect2(p + Vector2(-2,2), Vector2(4,8)), Color("704018"))
+	draw_circle(p, 9, INK)
+	draw_circle(p, 8, Color("287838"))
+	draw_circle(p + Vector2(-2,-2), 4, Color("48a048"))
 
 func draw_scene() -> void:
-	var cx := 640.0
-	draw_hub(cx)
-	var npc := "man%d" % buyer
+	var at := Vector2(80, 140)
+	draw_town(at)
+	draw_rect(Rect2(222, 286, 12, 7), Color("704018"))
 	var walk := minf(1.0, scene_t / 1.6)
 	if state == "intro":
-		draw_rect(Rect2(798-cx, 124, 14, 8), Color("9a5c34"))
-		put("diver1", 806, 128, cx, -1)
-		put(npc, lerpf(660, 776, walk), 133, cx)
-	else:
-		put("diver0", 806, 133, cx, -1)
-		var x := 776.0
-		var y := 133.0
-		if mood == 2: y -= absf(sin(scene_t*8))*16
-		elif mood == 0: x += sin(scene_t*30)*2
-		if mood < 2 and scene_t > 3: x -= (scene_t-3)*40
-		put(npc, x, y, cx, -1 if mood < 2 and scene_t > 3 else 1)
-		if mood == 2:
-			for i in 6: draw_rect(Rect2(776 + sin(scene_t*3+i)*26, 90 + fmod(i*13 - scene_t*20, 30), 2, 2), Color("ffd850"))
+		walker(6, Vector2(228, 290), "down", false)
+		var p := Vector2(244, 214).lerp(Vector2(244, 276), walk)
+		walker(buyer, p, "down", walk < 1.0)
+		return
+	walker(6, Vector2(228, 290), "right", false)
+	var p := Vector2(246, 286)
+	var leaving := mood < 2 and scene_t > 3
+	if mood == 2: p.y -= absf(sin(scene_t*8))*14
+	elif mood == 0 and not leaving: p.x += sin(scene_t*30)*2
+	if leaving: p.y -= (scene_t-3)*40
+	walker(buyer, p, "up" if leaving else "left", leaving)
+	if mood == 2:
+		for i in 6: draw_rect(Rect2(246 + sin(scene_t*3+i)*22, 250 + fmod(i*13 - scene_t*20, 30), 2, 2), Color("ffd850"))
 
 func _draw() -> void:
 	if state == "shore":
-		var cx := clampf(hx - W/2.0, 0, HUB_W - W)
-		cx = roundf(cx)
-		draw_hub(cx)
-		for w in walkers: put("man%d" % w.c, w.x, 133, cx, signf(w.v))
-		put("diver%d" % (int(t*(8 if absf(input_dir().x) > 0.2 else 2)) % 2), hx, 133, cx, hface)
+		draw_town(hub_cam())
+		var people: Array = walkers.map(func(w): return [w.c, w.p, w.d, w.v != Vector2.ZERO])
+		people.append([6, hpos, hdir, hstep > 0])
+		for i in 3: people.append([i, SPOTS[i][0] + Vector2(24, 4), "down", false])
+		people.sort_custom(func(a, b): return a[1].y < b[1].y)
+		for p in people: walker(p[0], p[1], p[2], p[3])
 		draw_set_transform(Vector2.ZERO)
 		return
 	if state in ["intro","outro"]:
@@ -1225,19 +1309,20 @@ func draw_screen() -> void:
 				write_save())
 			btn(Rect2(212,155,88,13), "BACK", func(): set_state("menu"))
 		"shore":
-			var cx := roundf(clampf(hx - W/2.0, 0, HUB_W - W))
+			var at := hub_cam()
 			for spot in SPOTS:
-				text(spot[1], spot[0]-cx, 93 if spot[2] >= 0 else 74, Color("ffe060"), 1, true)
+				var sp: Vector2 = spot[0] - at + Vector2(0, -35 if spot[2] >= 0 else -34)
+				if Rect2(20, 26, 280, 150).has_point(sp): text(spot[1], sp.x, sp.y, Color("ffe060"), 1, true)
 			text(title(save.level), 4, 4, Color("ffd850"), 2)
 			text("COINS %d   GOAL %d/%d" % [save.coins, save.progress, target()], 4, 17)
 			btn(Rect2(276,4,40,13), "MENU", func(): set_state("menu"))
 			for w in walkers:
-				if absf(w.x - hx) < 30: bubble(VILLAGERS[w.line], w.x - cx)
+				if w.p.distance_to(hpos) < 26: bubble(VILLAGERS[w.line], w.p.x - at.x)
 			for spot in SPOTS:
-				if absf(hx - spot[0]) < 28:
-					btn(Rect2(110,140,100,16), "DIVE" if spot[2] < 0 else "ENTER " + spot[1], interact)
-			if last_input == "touch": text("DRAG LEFT OR RIGHT TO WALK", 160, 166, Color.WHITE, 1, true)
-			else: text("WALK: A/D OR STICK    ENTER: SPACE OR A", 160, 166, Color.WHITE, 1, true)
+				if hpos.distance_to(spot[0]) < 24:
+					btn(Rect2(110,142,100,16), "DIVE" if spot[2] < 0 else "ENTER " + spot[1], interact)
+			if last_input == "touch": text("DRAG TO WALK", 160, 168, Color.WHITE, 1, true)
+			else: text("WALK: WASD OR STICK    ENTER: SPACE OR A", 160, 168, Color.WHITE, 1, true)
 		"intro":
 			var who: String = BUYERS[buyer]
 			if scene_t > 1.6:
@@ -1575,7 +1660,8 @@ func self_test() -> void:
 	go_dive(); ok = ok and state == "intro" and not wanted.is_empty()
 	start_dive(); air = 0.01; dive_step(0.05)
 	ok = ok and state == "outro" and mood == 0
-	set_state("shore"); hx = 390; interact()
+	set_state("shore"); hpos = SPOTS[2][0]; interact()
+	ok = ok and walkable(Vector2(240,284)) and walkable(Vector2(240,120)) and not walkable(Vector2(80,80)) and not walkable(Vector2(100,290))
 	ok = ok and state == "shop" and shop_id == 0
 	for e in range(1, 5):
 		event = e
@@ -1591,7 +1677,7 @@ func screenshots() -> void:
 		if s == "aqua": save.aqua = [0,1,2,3,4,6,7]
 		if s == "shore":
 			save.tut = -1
-			hx = 330
+			hpos = Vector2(240, 120)
 		if s == "intro":
 			make_list()
 			page = 1
