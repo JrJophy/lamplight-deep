@@ -23,7 +23,5 @@ Every building can be entered: shops, bakery (food boosts), curios, home store, 
 Built with Godot 4.8 (MIT). Art and music are generated in code (`main.gd`).
 Check: `godot --headless -- --test`
 
-## V2: farm, ranch, bees and seasons
-Play: https://jrjophy.github.io/lamplight-deep/v2/ (source in `v2/`)
-
-Pick a path (fisher, farmer, rancher). 6 minute days, 7 days per season. Town: MY LAND (F / Y). Field: E digs, plants, waters, harvests; Q changes seed.
+## Careers, farm and seasons
+Pick fisher, farmer or rancher. The farm is up the lane beside your house. Days last 12 minutes, seasons 7 days. Three save slots under SAVE FILES.

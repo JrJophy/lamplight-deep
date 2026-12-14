@@ -36,18 +36,19 @@ const FISH := [["SPRAT",6,1,0.0,"a8c8e0"],["RED SNAPPER",14,2,0.0,"e0604a"],["BL
 const EVENTS := ["","GOLDEN TIDE! RICHER FINDS TODAY.","BLACK WATER. WEAK LAMP, TRIPLE COMBOS.","SHOAL RUSH! FISH EVERYWHERE.","A HUGE SHARK GUARDS A HOARD BELOW."]
 const PEOPLE := ["BAKER ANA","OLD TOMAS","MIRA THE BRIDE","DOCTOR VELL","LITTLE PIP"]
 # door position, label, id (-1 dive, 0-2 gear, 3 aquarium, 4 library, 5 bakery, 6 curios, 7 home, 8 home store, 9/10 neighbours, 11 locked)
-const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,200),"AQUARIUM",3],[Vector2(384,200),"LIBRARY",4],[Vector2(240,296),"DIVE",-1],[Vector2(560,100),"BAKERY",5],[Vector2(544,200),"CURIOS",6],[Vector2(720,200),"MY HOUSE",7],[Vector2(720,100),"HOME STORE",8],[Vector2(840,100),"MARA'S HOUSE",9],[Vector2(840,200),"TOM'S HOUSE",10],[Vector2(960,100),"HOUSE",11],[Vector2(960,200),"HOUSE",11]]
-const TOWN_W := 1040
-const DAY_SECONDS := 240.0
+const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,256),"AQUARIUM",3],[Vector2(384,256),"LIBRARY",4],[Vector2(240,380),"DIVE",-1],[Vector2(560,100),"BAKERY",5],[Vector2(544,256),"CURIOS",6],[Vector2(720,100),"MY HOUSE",7],[Vector2(720,256),"HOME STORE",8],[Vector2(880,100),"MARA'S HOUSE",9],[Vector2(840,256),"TOM'S HOUSE",10],[Vector2(980,100),"HOUSE",11],[Vector2(960,256),"HOUSE",11],[Vector2(1080,100),"SEED SHOP",12],[Vector2(1080,256),"ANIMAL DEALER",13],[Vector2(1200,100),"BLACKSMITH",14],[Vector2(1200,256),"BUTCHER",15]]
+const TOWN_W := 1280
+const FOUNTAIN := Vector2(240,139)
+const DAY_SECONDS := 720.0
 # key, label, price, what it does
 const TREATS := {5:[["bread","FISH BREAD",40,"+20S AIR"],["soup","SEAWEED SOUP",50,"SWIM FASTER"],["cake","HONEY CAKE",50,"NET HOLDS +6"]],
 	6:[["charm","LUCKY CHARM",60,"MORE HOARDS"],["oil","LAMP OIL",45,"LONGER LAMP"]]}
 const DECOR := [["RUG",80],["POT PLANT",60],["PAINTING",150],["FLOOR LAMP",120],["BIG BED",250],["FISH TANK",300],["GOLD TROPHY",500]]
-const ROOFS := ["c05830","3c6894","a83c34","2f8088","74508c","","d07830","8c4470","a84030","c89030","b85870","4c7090","6c7080","8c6040"]
-const LAMPS := [Vector2(160,99), Vector2(320,99), Vector2(480,99), Vector2(640,99), Vector2(780,99), Vector2(900,99), Vector2(160,199), Vector2(315,199), Vector2(465,199), Vector2(625,199), Vector2(780,199), Vector2(205,244), Vector2(276,244)]
-const BUSHES := [Vector2(34,128),Vector2(150,62),Vector2(175,140),Vector2(320,70),Vector2(316,168),Vector2(470,140),Vector2(490,66),Vector2(612,130),Vector2(605,225),Vector2(40,230),Vector2(160,230),Vector2(322,232),Vector2(462,226),Vector2(180,70)]
+const ROOFS := ["c05830","3c6894","a83c34","2f8088","74508c","","d07830","8c4470","a84030","c89030","b85870","4c7090","6c7080","8c6040","4c8048","b07838","585868","a84850"]
+const LAMPS := [Vector2(160,126), Vector2(320,126), Vector2(480,126), Vector2(640,126), Vector2(830,126), Vector2(930,126), Vector2(1030,126), Vector2(1140,126), Vector2(160,282), Vector2(315,282), Vector2(465,282), Vector2(625,282), Vector2(780,282), Vector2(900,282), Vector2(1020,282), Vector2(1140,282), Vector2(205,326), Vector2(276,326)]
+const BUSHES := [Vector2(34,184),Vector2(150,62),Vector2(175,196),Vector2(320,70),Vector2(316,224),Vector2(470,196),Vector2(490,66),Vector2(612,186),Vector2(605,310),Vector2(40,318),Vector2(160,318),Vector2(322,320),Vector2(462,316),Vector2(180,70)]
 # one-time secrets: position, coins, words
-const EGGS := [[Vector2(400,52),150,"BEHIND THE GUN SHOP: A GOLDEN DUCK!"],[Vector2(24,244),100,"A MESSAGE IN A BOTTLE, WITH COINS!"],[Vector2(620,52),200,"THE MAYOR'S HIDDEN PURSE!"],[Vector2(96,152),80,"A LOOSE STONE... SOMEBODY'S SAVINGS."]]
+const EGGS := [[Vector2(400,52),150,"BEHIND THE GUN SHOP: A GOLDEN DUCK!"],[Vector2(24,328),100,"A MESSAGE IN A BOTTLE, WITH COINS!"],[Vector2(620,52),200,"THE MAYOR'S HIDDEN PURSE!"],[Vector2(96,208),80,"A LOOSE STONE... SOMEBODY'S SAVINGS."]]
 const KEEPERS := ["SMITH BRAN","NET-MAKER OLA","OLD DIVER FINN"]
 const GREET := [["POINTY END GOES AT THE FISH, FRIEND.","BACK AGAIN? THE EELS MUST LOVE YOU."],["EVERY KNOT HERE I TIED MYSELF.","A GOOD NET FORGIVES A BAD SWIMMER."],["BREATHE EASY. WELL, UP HERE YOU CAN.","I DOVE FOR FORTY YEARS. KEPT MOST OF MY TOES."]]
 const BROKE := ["COINS FIRST, HERO.","NOT WITH THOSE POCKETS.","COME BACK RICHER."]
@@ -80,6 +81,8 @@ var save := {}
 var state := "menu"
 var t := 0.0
 var hud: Node2D
+var SAVE_PATH := "user://save.json"
+var show_goal := true
 var dark: ColorRect
 var music: AudioStreamPlayer
 var sfx: Array = []
@@ -119,7 +122,7 @@ var items: Array = []
 var fish: Array = []
 var event := 0
 var bonus := 0
-var hpos := Vector2(240, 284)
+var hpos := Vector2(240, 368)
 var hdir := "down"
 var hstep := 0.0
 var walkers: Array = []
@@ -211,8 +214,8 @@ void fragment(){
 # ---------- save ----------
 func load_game() -> void:
 	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"aqua":[],"sens":1.0,"best":0,"vib":1,"eggs":[],"bread":0,"charm":0,"soup":0,"cake":0,"oil":0,"rested":0,"decor":[],"clock":0.72}
-	if FileAccess.file_exists("user://save.json"):
-		var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
+	if FileAccess.file_exists(SAVE_PATH):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
 		if d is Dictionary:
 			for k in d:
 				if save.has(k) and (typeof(d[k]) == typeof(save[k]) or (d[k] is float and save[k] is int)):
@@ -224,7 +227,7 @@ func load_game() -> void:
 
 func write_save() -> void:
 	if "--test" in OS.get_cmdline_user_args() or "--shots" in OS.get_cmdline_user_args(): return
-	var f := FileAccess.open("user://save.json", FileAccess.WRITE)
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(save))
 
 # ---------- art ----------
@@ -269,7 +272,7 @@ func make_people() -> void:
 	for i in CLOTHES.size():
 		tex["man%d" % i] = sprite(rows, {"h":["5a3a22","c8c0b0","2a2030","b8702a"][i%4],"s":"f0b48a","E":"20202a","m":"a85050","c":CLOTHES[i],"p":"3a4460","b":"4a2a1a"})
 	for i in 5:
-		walkers.append({"p":Vector2(140 + i*55, [130,150,225][i%3]), "v":Vector2.ZERO, "c":(i+1)%6, "line":i, "d":"down", "wait":randf()*2})
+		walkers.append({"p":Vector2(140 + i*55, [139,139,295][i%3]), "v":Vector2.ZERO, "c":(i+1)%6, "line":i, "d":"down", "wait":randf()*2})
 
 # chibi townsfolk, 16x22: outlined, two-tone shading, messy hair, coats
 func make_walkers() -> void:
@@ -392,12 +395,21 @@ func timber_house(roof: Color, wall: Color, kind: int) -> ImageTexture:
 		img.fill_rect(Rect2i(p.x, p.y, 2, 2), Color("2c6838") if i % 3 else Color("50904a"))
 	return ImageTexture.create_from_image(img)
 
+func shut(from: String, windows: Array) -> void:
+	var img: Image = tex[from].get_image()
+	for w in windows:
+		img.fill_rect(w, Color("5a3a24"))
+		for y in range(w.position.y + 2, w.end.y, 3): img.fill_rect(Rect2i(w.position.x, y, w.size.x, 1), Color("3a2416"))
+		img.fill_rect(Rect2i(w.position.x + w.size.x / 2, w.position.y, 1, w.size.y), Color("e8a848"))
+	tex[from + "_n"] = ImageTexture.create_from_image(img)
+
 func town_art() -> void:
 	var img: Image
 	var walls := ["e8d8b0","e0c8a0","d8d0c0","e8d0a8","d8c8b8"]
 	for i in ROOFS.size():
 		if ROOFS[i] == "" or SPOTS[i][2] == 7: continue
-		tex["house%d" % i] = timber_house(Color(ROOFS[i]), Color(walls[i % walls.size()]), i)
+		tex["house%d" % i] = timber_house(Color(ROOFS[i]), Color(walls[i % walls.size()]), mini(i, 11))
+		shut("house%d" % i, [Rect2i(28,23,8,8), Rect2i(13,43,9,6), Rect2i(53,43,9,6), Rect2i(12,54,11,11), Rect2i(53,54,11,11)])
 	# our cabin: dark logs, green roof, round window and lantern
 	img = Image.create(88, 80, false, Image.FORMAT_RGBA8)
 	block(img, Rect2i(58, 4, 10, 30), Color("8a7068"))
@@ -420,6 +432,7 @@ func town_art() -> void:
 		for k in 6: img.fill_rect(Rect2i(x + k * 2, 65, 2, 2), [Color("e85860"), Color("50a048"), Color("f0d858")][k % 3])
 	block(img, Rect2i(52, 52, 4, 8), Color("f8c830"))
 	tex.cabin = ImageTexture.create_from_image(img)
+	shut("cabin", [Rect2i(38,24,12,12), Rect2i(18,54,12,11), Rect2i(58,54,12,11)])
 
 	img = Image.create(16, 40, false, Image.FORMAT_RGBA8)       # lamp post
 	block(img, Rect2i(5, 36, 5, 3), Color("4a5878"))
@@ -455,25 +468,25 @@ func town_art() -> void:
 
 # cobbled ground, painted once
 func make_ground() -> void:
-	var img := Image.create(TOWN_W, 256, false, Image.FORMAT_RGBA8)
+	var img := Image.create(TOWN_W, 330, false, Image.FORMAT_RGBA8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var stone := func(r: Rect2i, c: Color) -> void:
-		var q := r.intersection(Rect2i(0, 0, TOWN_W, 256))
+		var q := r.intersection(Rect2i(0, 0, TOWN_W, 330))
 		if q.size.x < 3 or q.size.y < 3: return
 		img.fill_rect(Rect2i(q.position.x + 1, q.position.y, q.size.x - 2, q.size.y), c)
 		img.fill_rect(Rect2i(q.position.x, q.position.y + 1, q.size.x, q.size.y - 2), c)
 		img.fill_rect(Rect2i(q.position.x + 1, q.position.y, q.size.x - 3, 1), c.lightened(0.18))
 		img.fill_rect(Rect2i(q.position.x + 1, q.end.y - 1, q.size.x - 2, 1), c.darkened(0.2))
 	img.fill(Color("4e5060"))
-	for y in range(0, 256, 6):
+	for y in range(0, 330, 6):
 		var x := -rng.randi_range(0, 5)
 		while x < TOWN_W:
 			var w := rng.randi_range(5, 9)
 			stone.call(Rect2i(x, y, w, 5), [Color("8a8a90"), Color("7c808a"), Color("968e88"), Color("74747e")][rng.randi() % 4])
 			x += w + 1
 	# grass plots with stone kerbs
-	for plot in [Rect2i(12,128,66,66), Rect2i(122,126,98,68), Rect2i(262,128,96,64), Rect2i(422,128,86,66), Rect2i(590,128,90,66), Rect2i(756,128,50,66), Rect2i(878,128,160,66), Rect2i(130,30,70,62), Rect2i(290,30,70,62), Rect2i(450,30,70,62), Rect2i(610,30,70,62)]:
+	for plot in [Rect2i(12,184,66,66), Rect2i(122,182,98,66), Rect2i(262,182,96,64), Rect2i(422,184,86,66), Rect2i(590,184,90,66), Rect2i(756,184,50,66), Rect2i(878,184,50,66), Rect2i(130,30,70,62), Rect2i(290,30,70,62), Rect2i(450,30,70,62), Rect2i(610,30,70,62)]:
 		img.fill_rect(plot.grow(3), Color("b8aca0"))
 		for x in range(plot.position.x - 3, plot.end.x + 3, 8): img.fill_rect(Rect2i(x, plot.position.y - 3, 1, plot.size.y + 6).intersection(plot.grow(3)), Color("7c7068"))
 		img.fill_rect(plot, Color("4c8c48"))
@@ -483,7 +496,7 @@ func make_ground() -> void:
 			img.fill_rect(Rect2i(p.x + 2, p.y + 1, 1, 2), Color("64a050"))
 			if i % 17 == 0: img.fill_rect(Rect2i(p.x, p.y, 2, 2), [Color("e85860"), Color("f0d858"), Color("e8e8f8")][i % 3])
 	# warm flagstone streets
-	var paths := [Rect2i(64,101,912,22), Rect2i(228,101,24,145), Rect2i(80,201,896,22)]
+	var paths := [Rect2i(64,128,1160,22), Rect2i(228,128,24,202), Rect2i(80,284,1144,22)]
 	for p in paths: img.fill_rect(p.grow(3), Color("5c4c44"))
 	for p in paths: img.fill_rect(p, Color("8a7460"))
 	for p in paths:
@@ -494,15 +507,27 @@ func make_ground() -> void:
 				stone.call(Rect2i(x, y, mini(w, p.end.x - x), mini(6, p.end.y - y)), [Color("c8a880"), Color("b89870"), Color("d4b890"), Color("ac9070")][rng.randi() % 4])
 				x += w + 1
 	# round plazas where streets meet
-	for j in [Vector2(240,112), Vector2(240,212)]:
+	for j in [Vector2(240,139), Vector2(240,295)]:
 		for y in range(-24, 25):
 			for x in range(-24, 25):
 				var d := Vector2(x, y).length()
 				if d <= 23: img.set_pixel(int(j.x) + x, int(j.y) + y, Color("5c4c44") if d > 21 or (d > 13 and d < 14.5) or d < 3 or (d > 14.5 and int(atan2(y, x) * 8 / PI + 16) % 2 == 0 and int(d) % 4 == 0) else (Color("d4b890") if d > 13 else Color("b89870")))
+	# a fenced courtyard with flower beds before every house
+	for spot in SPOTS:
+		if spot[2] == -1: continue
+		var d := Vector2i(spot[0])
+		img.fill_rect(Rect2i(d.x - 34, d.y + 1, 68, 26), Color("b09c80"))
+		for x in range(-34, 34, 8):
+			for y in range(1, 27, 7): img.fill_rect(Rect2i(d.x + x + (y % 2) * 3, d.y + y, 6, 5), Color("c8b494") if (x + y) % 3 else Color("bca888"))
+		for side in [-34, 14]:
+			img.fill_rect(Rect2i(d.x + side, d.y + 16, 20, 9), Color("5c3c24"))
+			for k in 8: img.fill_rect(Rect2i(d.x + side + 2 + (k % 4) * 5, d.y + 17 + (k / 4) * 4, 2, 2), [Color("e85860"), Color("f0d858"), Color("50a048"), Color("e8e8f8")][k % 4])
+			for x in range(side, side + 21, 5): img.fill_rect(Rect2i(d.x + x, d.y + 23, 2, 6), Color("7a4a28"))
+			img.fill_rect(Rect2i(d.x + side, d.y + 25, 21, 1), Color("a87848"))
 	tex.ground = ImageTexture.create_from_image(img)
 
 func export_sheet() -> void:
-	var sheet := Image.create(512, 768, false, Image.FORMAT_RGBA8)
+	var sheet := Image.create(512, 1536, false, Image.FORMAT_RGBA8)
 	var map := {}
 	var at := Vector2i(1, 1)
 	var row := 0
@@ -1065,7 +1090,7 @@ func room_action() -> String:
 	if id == 7:
 		return "SLEEP" if ipos.distance_to(Vector2(78, 100)) < 30 else ""
 	if ipos.distance_to(Vector2(160, 92)) > 30: return ""
-	return {0:"BROWSE GUNS",1:"BROWSE NETS",2:"BROWSE GEAR",3:"LOOK IN THE TANK",4:"READ THE LOGBOOK",5:"BUY FOOD",6:"SEE CURIOS",8:"BUY FURNITURE",9:"TALK",10:"TALK"}[id]
+	return {0:"BROWSE GUNS",1:"BROWSE NETS",2:"BROWSE GEAR",3:"LOOK IN THE TANK",4:"READ THE LOGBOOK",5:"BUY FOOD",6:"SEE CURIOS",8:"BUY FURNITURE",9:"TALK",10:"TALK",12:"BUY SEEDS",13:"BUY ANIMALS",14:"REPAIR TOOLS",15:"TALK TO THE BUTCHER"}.get(id, "")
 
 func use_room() -> void:
 	if room_action() == "": return
@@ -1152,7 +1177,7 @@ func draw_room() -> void:
 	draw_cam = Vector2.ZERO
 	var id: int = SPOTS[room][2]
 	draw_rect(Rect2(0, 0, W, H), Color("0c0810"))
-	var wall := Color(["a86048","4c7890","687850","305878","785038","000000","b87048","685080","8a5a38","907050","a86878","687088"][id] if id != 5 else "b87048")
+	var wall := Color(["a86048","4c7890","687850","305878","785038","000000","b87048","685080","8a5a38","907050","a86878","687088","687850","a88858","686878","a86860"][id] if id != 5 else "b87048")
 	box(Rect2(36, 20, 248, 154), Color("3c2418"))                       # outer wall
 	for x in range(36, 284, 16): draw_rect(Rect2(x, 20, 1, 8), Color("241408"))
 	box(Rect2(48, 28, 224, 44), wall)                                   # back wall
@@ -1214,7 +1239,7 @@ func draw_room() -> void:
 			box(Rect2(244, 80, 12, 14), Color("ffd020"))
 			box(Rect2(247, 94, 6, 8), Color("e0a010"))
 	else:
-		walker(clampi(id, 0, CLOTHES.size() - 1) if id < 9 else id - 6, Vector2(160, 70), "down", false)
+		walker(id % CLOTHES.size(), Vector2(160, 70), "down", false)
 		box(Rect2(114, 66, 92, 16), Color("6b3f22"))
 		draw_rect(Rect2(114, 66, 92, 4), Color("a87038"))
 		match id:
@@ -1239,12 +1264,18 @@ func draw_room() -> void:
 	walker(6, ipos, hdir, hstep > 0)
 
 func walkable(p: Vector2) -> bool:
-	if Rect2(220, 236, 40, 68).has_point(p): return true    # pier
-	if not Rect2(12, 36, TOWN_W - 24, 210).has_point(p): return false
-	if Rect2(150, 224, 42, 14).has_point(p): return false   # fish stall
-	for spot in SPOTS:
+	if Rect2(220, 320, 40, 68).has_point(p): return true    # pier
+	if not Rect2(12, 36, TOWN_W - 24, 294).has_point(p): return false
+	if Rect2(150, 306, 42, 16).has_point(p): return false   # fish stall
+	if Rect2(FOUNTAIN - Vector2(19, 13), Vector2(38, 26)).has_point(p): return false
+	for l in LAMPS:
+		if Rect2(l - Vector2(5, 9), Vector2(12, 13)).has_point(p): return false
+	for i in SPOTS.size():
+		var spot = SPOTS[i]
+		if spot[2] == -1: continue
 		# houses are solid from the front and sides; only the strip behind them is free
-		if spot[2] != -1 and Rect2(spot[0].x - 38, spot[0].y - 40, 87 if spot[2] != 7 else 80, 41).has_point(p): return false
+		if Rect2(spot[0].x - 38, spot[0].y - 40, 87 if spot[2] != 7 else 80, 41).has_point(p): return false
+		if i % 2 == 0 and Rect2(spot[0] + Vector2(-44, -10), Vector2(24, 17)).has_point(p): return false   # barrel and crate
 	return true
 
 func facing(v: Vector2) -> String:
@@ -1272,7 +1303,7 @@ func hub_step(dt: float) -> void:
 			w.line = randi() % VILLAGERS.size()
 			if w.v != Vector2.ZERO: w.d = facing(w.v)
 		var to: Vector2 = w.p + w.v * dt
-		if walkable(to) and to.y < 236: w.p = to
+		if walkable(to) and to.y < 320 and to.y > 40: w.p = to
 		else: w.v = Vector2.ZERO
 
 func drop_in(c: int) -> void:
@@ -1668,7 +1699,7 @@ func put(name: String, x: float, y: float, cx: float, flip := 1.0) -> void:
 	draw_set_transform(Vector2(-cx, 0))
 
 func hub_cam() -> Vector2:
-	return Vector2(clampf(hpos.x - W/2.0, 0, TOWN_W - W), clampf(hpos.y - H/2.0, 0, 320 - H)).round()
+	return Vector2(clampf(hpos.x - W/2.0, 0, TOWN_W - W), clampf(hpos.y - H/2.0, -196, 404 - H)).round()
 
 func walker(c: int, p: Vector2, d: String, moving: bool) -> void:
 	var f := int(t * 6) % 2
@@ -1688,19 +1719,19 @@ func draw_ground(cam_at: Vector2) -> void:
 	draw_cam = cam_at
 	draw_set_transform(-cam_at)
 	draw_texture(tex.ground, Vector2.ZERO)
-	draw_rect(Rect2(0,246,TOWN_W,4), Color("c8bcac"))
-	draw_rect(Rect2(0,250,TOWN_W,6), Color("7c7068"))
-	draw_rect(Rect2(0,256,TOWN_W,64), Color("24507c"))
-	draw_rect(Rect2(0,256,TOWN_W,5), Color("183a5c"))
-	for i in 70:
-		var wp := Vector2(fmod(i*97.0 + t*6, TOWN_W), 262 + (i*29) % 54)
+	draw_rect(Rect2(0,330,TOWN_W,4), Color("c8bcac"))
+	draw_rect(Rect2(0,334,TOWN_W,6), Color("7c7068"))
+	draw_rect(Rect2(0,340,TOWN_W,64), Color("24507c"))
+	draw_rect(Rect2(0,340,TOWN_W,5), Color("183a5c"))
+	for i in 90:
+		var wp := Vector2(fmod(i*97.0 + t*6, TOWN_W), 346 + (i*29) % 54)
 		draw_rect(Rect2(wp, Vector2(7 + sin(t*2 + i)*3,1)), Color("5c90c0"))
-	draw_rect(Rect2(216,238,48,70), INK)
-	for y in range(240, 306, 8):
+	draw_rect(Rect2(216,322,48,70), INK)
+	for y in range(324, 390, 8):
 		draw_rect(Rect2(218, y, 44, 7), Color("9a6a40"))
 		draw_rect(Rect2(218, y, 44, 1), Color("c09060"))
 	for x in [214, 262]:
-		for y in [252, 278, 302]: draw_rect(Rect2(x, y - 6, 4, 10), Color("4a2c18"))
+		for y in [336, 362, 386]: draw_rect(Rect2(x, y - 6, 4, 10), Color("4a2c18"))
 
 func image_at(name: String, base: Vector2, alpha := 1.0) -> void:
 	var tx: Texture2D = tex[name]
@@ -1714,14 +1745,16 @@ func draw_town(cam_at: Vector2, people: Array) -> void:
 		if spot[2] != -1:
 			var door: Vector2 = spot[0]
 			var behind := state == "shore" and Rect2(door.x - 40, door.y - 82, 92, 43).has_point(hpos)
-			list.append([door.y, "cabin" if spot[2] == 7 else "house%d" % SPOTS.find(spot), door + Vector2(6 if spot[2] != 7 else 0, 0), 0.5 if behind else 1.0])
+			list.append([door.y, ("cabin" if spot[2] == 7 else "house%d" % SPOTS.find(spot)) + ("_n" if night() > 0.55 else ""), door + Vector2(6 if spot[2] != 7 else 0, 0), 0.5 if behind else 1.0])
 	for i in BUSHES.size(): list.append([BUSHES[i].y + 4, "bush", BUSHES[i] + Vector2(0, 6), 1.0])
-	for i in TOWN_W / 16: list.append([34.0, "tree", Vector2(8 + i*16, 36 + (i % 2) * 3), 1.0])
-	for i in 6:
+	for i in TOWN_W / 16:
+		if absf(8 + i*16 - 788) > 24: list.append([34.0, "tree", Vector2(8 + i*16, 36 + (i % 2) * 3), 1.0])
+	list.append([FOUNTAIN.y + 10, "fountain", FOUNTAIN, 1.0])
+	for i in 8:
 		for x in [6, TOWN_W - 6]: list.append([70.0 + i*34, "tree", Vector2(x, 70 + i*34), 1.0])
 	for i in EGGS.size():
 		if not i in save.eggs: list.append([EGGS[i][0].y, "egg", EGGS[i][0], 1.0])
-	list.append([236.0, "stall", Vector2(170, 236), 1.0])
+	list.append([320.0, "stall", Vector2(170, 320), 1.0])
 	for p in LAMPS: list.append([p.y, "lamp", p, 1.0])
 	for i in SPOTS.size():
 		if SPOTS[i][2] != -1 and i % 2 == 0: list.append([SPOTS[i][0].y + 3, "barrel", SPOTS[i][0] + Vector2(-32, 3), 1.0])
@@ -1738,18 +1771,31 @@ func draw_town(cam_at: Vector2, people: Array) -> void:
 				draw_rect(Rect2(o[2] + Vector2(-21,-12), Vector2(42,13)), INK)
 				draw_rect(Rect2(o[2] + Vector2(-20,-11), Vector2(40,11)), Color("9a5c34"))
 				for k in 3: draw_texture(tex["f%d" % k], o[2] + Vector2(-19 + k*13, -16))
+			"fountain":
+				var at: Vector2 = o[2]
+				draw_circle(at + Vector2(0, 2), 20, INK)
+				draw_circle(at + Vector2(0, 2), 19, Color("a8a0a8"))
+				draw_circle(at, 15, Color("3c78b0"))
+				for k in 3: draw_arc(at, 3 + fmod(t*8 + k*4, 12), 0, TAU, 20, Color(0.75, 0.9, 1.0, 0.6), 1)
+				draw_rect(Rect2(at + Vector2(-4, -18), Vector2(8, 18)), INK)
+				draw_rect(Rect2(at + Vector2(-3, -17), Vector2(6, 16)), Color("c8c0c8"))
+				draw_rect(Rect2(at + Vector2(-7, -20), Vector2(14, 4)), Color("a8a0a8"))
+				for k in 10:
+					var f_ := fmod(t*1.6 + k*0.1, 1.0)
+					var side := 1.0 if k % 2 else -1.0
+					draw_rect(Rect2(at + Vector2(side * f_ * 11, -22 - sin(f_*PI)*7 + f_*20), Vector2(1, 2)), Color("d8f0ff"))
 			_: image_at(o[1], o[2], o[3])
 
 func draw_scene() -> void:
-	var at := Vector2(40, 100)
+	var at := Vector2(40, 184)
 	var walk := minf(1.0, scene_t / 1.6)
-	var sit := Vector2(204, 232)
+	var sit := Vector2(204, 316)
 	var people: Array = []
 	if state == "intro":
-		var p := Vector2(228, 160).lerp(Vector2(226, 226), walk)
+		var p := Vector2(228, 244).lerp(Vector2(226, 310), walk)
 		people = [[6, sit, "right", false], [buyer, p, "down", walk < 1.0]]
 	else:
-		var p := Vector2(228, 232)
+		var p := Vector2(228, 316)
 		var leaving := mood < 2 and scene_t > 3
 		if mood == 2: p.y -= absf(sin(scene_t*8))*14
 		elif mood == 0 and not leaving: p.x += sin(scene_t*30)*2
@@ -1757,7 +1803,7 @@ func draw_scene() -> void:
 		people = [[6, sit, "right", false], [buyer, p, "up" if leaving else "left", leaving]]
 	draw_town(at, people)
 	if mood == 2:
-		for i in 6: draw_rect(Rect2(228 + sin(scene_t*3+i)*22, 196 + fmod(i*13 - scene_t*20, 30), 2, 2), Color("ffd850"))
+		for i in 6: draw_rect(Rect2(228 + sin(scene_t*3+i)*22, 280 + fmod(i*13 - scene_t*20, 30), 2, 2), Color("ffd850"))
 
 func _draw() -> void:
 	if state == "shore":
@@ -1975,7 +2021,7 @@ func draw_screen() -> void:
 			btn(Rect2(236,155,68,13), "BACK", func(): set_state("menu"))
 		"inside":
 			text(SPOTS[room][1], 160, 7, Color("ffd850"), 2, true)
-			var keeper: String = {0:KEEPERS[0], 1:KEEPERS[1], 2:KEEPERS[2], 3:"KEEPER NEMI", 4:"LIBRARIAN ORLA", 5:"BAKER ANA", 6:"MADAME VELL", 8:"CARPENTER JOSS", 9:"MARA", 10:"TOM"}.get(SPOTS[room][2], "")
+			var keeper: String = {0:KEEPERS[0], 1:KEEPERS[1], 2:KEEPERS[2], 3:"KEEPER NEMI", 4:"LIBRARIAN ORLA", 5:"BAKER ANA", 6:"MADAME VELL", 8:"CARPENTER JOSS", 9:"MARA", 10:"TOM", 12:"SOWER WREN", 13:"DEALER HOB", 14:"SMITH AGNA", 15:"BUTCHER ROLF"}.get(SPOTS[room][2], "")
 			if keeper != "": text(keeper, 160, 86, Color.WHITE, 1, true)
 			text("COINS %d" % save.coins, 4, 4)
 			btn(Rect2(276,4,40,13), "EXIT", leave)
@@ -2002,22 +2048,15 @@ func draw_screen() -> void:
 			var at := hub_cam()
 			var dusk := night()
 			hud.draw_rect(Rect2(0, 0, W, H), Color(0.04, 0.05, 0.22, 0.6 * dusk))
-			if dusk > 0.3:
-				for spot in SPOTS:
-					if spot[2] in [-1, 11]: continue
-					for wx in [-20, 21]:
-						var lp: Vector2 = spot[0] - at + Vector2(wx, -20)
-						hud.draw_rect(Rect2(lp - Vector2(6,5), Vector2(12,9)), Color(1.0, 0.85, 0.4, dusk * 0.8))
 			for p in LAMPS:
-				var lamp_at: Vector2 = p - at + Vector2(4, -25)
-				for k in 4: hud.draw_circle(lamp_at, 6 + k*7, Color(0.6, 0.85, 1.0, (0.05 + 0.13 * dusk) / (k + 1)))
-			text("NIGHT" if dusk > 0.5 else ("EVENING" if dusk > 0.1 else "DAY"), 4, 26, Color("a8c0e0"))
+				var head: Vector2 = p - at + Vector2(4, -25)
+				for k in 5: hud.draw_circle(p - at + Vector2(3, 2), 12 + k*9, Color(1.0, 0.82, 0.45, 0.085 * dusk))
+				for k in 4: hud.draw_circle(head, 4 + k*5, Color(1.0, 0.9, 0.6, (0.04 + 0.34 * dusk) / (k + 1)))
 			for spot in SPOTS:
 				if spot[2] == -1: continue
 				var sp: Vector2 = spot[0] - at + Vector2(0, -46)
 				if Rect2(20, 26, 280, 150).has_point(sp): text(spot[1], sp.x, sp.y, Color("ffe060"), 1, true)
-			text(title(save.level), 4, 4, Color("ffd850"), 2)
-			text("COINS %d   GOAL %d/%d" % [save.coins, save.progress, target()], 4, 17)
+			if show_goal: text("%s %d/%d" % [title(save.level), save.progress, target()], 200, 7, Color("ffd850"), 1, true)
 			btn(Rect2(276,4,40,13), "MENU", func(): set_state("menu"))
 			for w in walkers:
 				if w.p.distance_to(hpos) < 26: bubble(VILLAGERS[w.line], w.p.x - at.x)
@@ -2394,7 +2433,7 @@ func self_test() -> void:
 	start_dive(); air = 0.01; dive_step(0.05)
 	ok = ok and state == "outro" and mood == 0
 	set_state("shore"); hpos = SPOTS[2][0]; interact()
-	ok = ok and walkable(Vector2(240,284)) and walkable(Vector2(240,120)) and walkable(Vector2(80,55)) and not walkable(Vector2(80,90)) and not walkable(Vector2(100,290))
+	ok = ok and walkable(Vector2(240,368)) and walkable(Vector2(240,120)) and walkable(Vector2(80,55)) and not walkable(Vector2(80,90)) and not walkable(Vector2(100,370)) and not walkable(FOUNTAIN) and not walkable(LAMPS[0])
 	ok = ok and state == "inside" and room == 2
 	ipos = Vector2(160, 92); use_room()
 	ok = ok and state == "shop" and shop_id == 0
