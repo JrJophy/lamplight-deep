@@ -2417,6 +2417,7 @@ func self_test() -> void:
 	# fish, combo, aquarium, customer pay
 	start_dive()
 	items = []
+	event = 0   # black water triples the combo bonus
 	fish = []
 	for i in 3: add_fish(0, Vector2(10,10))
 	save.aqua = []; wanted = {}
