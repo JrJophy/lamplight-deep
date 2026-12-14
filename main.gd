@@ -4,6 +4,7 @@ extends Node2D
 const W := 320
 const H := 180
 const WW := 800
+const CHUNK := 400
 const INK := Color("16101f")
 const FONT := {"A":"25755","B":"65656","C":"34443","D":"65556","E":"74647","F":"74644","G":"34553","H":"55755","I":"72227","J":"11152","K":"55655","L":"44447","M":"57755","N":"65555","O":"25552","P":"65644","Q":"25563","R":"65655","S":"34216","T":"72222","U":"55557","V":"55552","W":"55775","X":"55255","Y":"55222","Z":"71247","0":"75557","1":"26227","2":"61247","3":"71316","4":"55711","5":"74716","6":"34757","7":"71222","8":"75757","9":"75716",".":"00002",",":"00024","!":"22202","?":"61202",":":"02020","-":"00700","+":"02720","/":"11244","'":"22000","(":"12221",")":"42224","%":"51245","$":"36736","#":"57575","*":"52500","@":"75743","&":"25256",">":"42124","<":"12421","=":"07070"}
 
@@ -73,7 +74,8 @@ var sfx: Array = []
 var snd := {}
 var songs := {}
 var tex := {}
-var bg: ImageTexture
+var chunks: Array = []
+var pockets: Array = []
 var buttons: Array = []
 var focus := 0
 var rebinding := -1
@@ -302,66 +304,64 @@ func house(img: Image, x: int, ground: int) -> void:
 	img.fill_rect(Rect2i(dx+7, ground-7, 2, 2), Color("e8c060"))
 
 func make_world() -> void:
-	var lv: int = save.level
-	depth = 620.0 + mini(lv, 8) * 110
-	var img := Image.create(WW, int(depth) + 40, false, Image.FORMAT_RGBA8)
-	var hue := fmod(0.56 + lv * 0.085, 1.0)
-	for y in img.get_height():
-		var f := float(y) / depth
-		img.fill_rect(Rect2i(0, y, WW, 1), Color.from_hsv(hue, 0.7, clampf(0.72 - f*0.6, 0.08, 0.72)))
-	for i in 230:
-		var h := randi_range(20, 60)
-		var bx := randi_range(0, WW)
-		var by := randi_range(60, int(depth))
-		var sc := Color(0,0.05,0.12,1).lerp(Color.from_hsv(hue,0.6,0.35), 0.5)
-		img.fill_rect(Rect2i(bx, by, 16, h), sc)
-		for j in 8: img.fill_rect(Rect2i(bx+7-j, by-8+j, 2+j*2, 1), sc)
+	depth = 620.0 + mini(save.level, 8) * 110   # where the richest finds start, not a floor
 	items.clear()
 	fish.clear()
-	for i in int(depth / 28):
-		var hx0 := randi_range(0, WW - 60)
-		var hy := randi_range(150, int(depth) - 30)
-		house(img, hx0, hy)
-		for j in 26:
-			var sz := randi_range(3, 7)
-			block(img, Rect2i(hx0 + randi_range(-10, 55), hy + randi_range(-2, 7), sz, sz - 1), [Color("4c5266"),Color("7a5236"),Color("5a2c34")].pick_random())
-	for i in int(depth / 16):
-		var at := Vector2(randf_range(12, WW - 12), randf_range(90, depth - 30))
-		items.append({"p":at, "k":roll_kind(at.y / depth), "s":randi()%3, "memory":false})
-	# one shipwreck with a hoard, somewhere new each dive
-	var wx := randi_range(20, WW - 140)
-	var wy := randi_range(int(depth * 0.45), int(depth) - 50)
-	for j in 22: block(img, Rect2i(wx + j, wy + j, 112 - j*2, 1), Color("6b3f22") if j % 5 else Color("3d2418"))
-	block(img, Rect2i(wx + 50, wy - 34, 4, 34), Color("7a4a2a"))
-	img.fill_rect(Rect2i(wx + 54, wy - 32, 22, 14), Color("b8b0a0"))
-	spawn_items(wx + 6, wy, 100, 5)
-	for x in range(4, WW-40, 80): house(img, x + randi_range(0,10), int(depth))
-	ledge(img, 0, int(depth), WW)
-	spawn_items(0, int(depth), WW, 12)
+	pockets.clear()
+	chunks.clear()
+	make_chunk()
+	make_chunk()
 	# one memory per district
-	items.append({"p":Vector2(randf_range(40, WW-40), depth-8), "memory":true, "k":-1, "s":0})
+	items.append({"p":Vector2(randf_range(40, WW-40), depth), "memory":true, "k":-1, "s":0})
+	# the customer's fish: calm schools, not too deep
+	for k in wanted:
+		var at := Vector2(WW/2.0 + randf_range(-130, 130), 130 + FISH[k][3] * 400 + randf_range(0, 80))
+		for i in wanted[k] + 3:
+			add_fish(k, at + Vector2(randf_range(-22, 22), randf_range(-14, 14)))
 	if save.tut < 0:
-		for i in (30 if event == 3 else 11): spawn_school(randf_range(170, depth-40))
-		if event == 1 or randf() < 0.04: add_fish(7, Vector2(randf_range(40, WW-40), randf_range(depth*0.3, depth-30)))
+		if event == 1 or randf() < 0.04: add_fish(7, Vector2(randf_range(40, WW-40), randf_range(depth*0.3, depth)))
 		if event == 4:
 			var at := Vector2(randf_range(100, WW-100), depth*0.6)
 			for i in 4: items.append({"p":at + Vector2(i*14-21, 0), "k":[8,11,12,15,16].pick_random(), "s":randi()%3, "memory":false})
-	for k in wanted:
-		for i in wanted[k] + 2:
-			add_fish(k, Vector2(randf_range(20, WW-20), randf_range(maxf(100, FISH[k][3] * depth), depth - 20)))
-	bg = ImageTexture.create_from_image(img)
 
-func ledge(img: Image, x0: int, y: int, w: int) -> void:
-	for x in range(x0, x0+w, 8):
-		for j in 2:
-			var c := Color("7a5236") if j == 0 else Color("4c5266")
-			img.fill_rect(Rect2i(x, y+j*8, 8, 8).intersection(Rect2i(0,0,WW,img.get_height())), c)
-			for i in 5: img.fill_rect(Rect2i(x+randi()%7, y+j*8+randi()%7, 2, 1), c.lightened(0.2) if i%2 == 0 else c.darkened(0.3))
-		img.fill_rect(Rect2i(x, y-1, 8, 1), INK)
-		if randf() < 0.6:
-			for i in range(0, 8, 2): img.fill_rect(Rect2i(x+i, y-randi_range(2,5), 2, 4), Color("4f9c46"))
-		if randf() < 0.07:
-			for j in randi_range(14, 34): img.fill_rect(Rect2i(x+int(sin(j/3.0)*2), y-j, 2, 1), Color("3f9a4c"))
+func make_chunk() -> void:
+	var top := chunks.size() * CHUNK
+	var img := Image.create(WW, CHUNK, false, Image.FORMAT_RGBA8)
+	var hue := fmod(0.56 + save.level * 0.085, 1.0)
+	for y in CHUNK:
+		var f := (top + y) / depth
+		img.fill_rect(Rect2i(0, y, WW, 1), Color.from_hsv(hue, 0.7, clampf(0.72 - f*0.6, 0.08, 0.72)))
+	var sc := Color(0,0.05,0.12,1).lerp(Color.from_hsv(hue,0.6,0.35), 0.5)
+	for i in 60:
+		var bx := randi_range(0, WW)
+		var by := randi_range(60 if top == 0 else 10, CHUNK - 60)
+		img.fill_rect(Rect2i(bx, by, 16, randi_range(20, 60)), sc)
+		for j in 8: img.fill_rect(Rect2i(bx+7-j, by-8+j, 2+j*2, 1), sc)
+	for i in 9:
+		var x := randi_range(0, WW - 60)
+		var y := randi_range(150 if top == 0 else 115, CHUNK - 12)
+		house(img, x, y)
+		for j in 26:
+			var sz := randi_range(3, 7)
+			block(img, Rect2i(x + randi_range(-10, 55), y + randi_range(-2, 7), sz, sz - 1), [Color("4c5266"),Color("7a5236"),Color("5a2c34")].pick_random())
+	for i in 16:
+		var at := Vector2(randf_range(12, WW - 12), top + randf_range(90 if top == 0 else 0, CHUNK - 8))
+		items.append({"p":at, "k":roll_kind(clampf(at.y / depth, 0, 1)), "s":randi()%3, "memory":false})
+	# one air pocket per half of each slice
+	for half in 2:
+		pockets.append(Vector2(randf_range(30, WW - 30), top + half * CHUNK/2 + randf_range(70 if top == 0 and half == 0 else 20, CHUNK/2 - 10)))
+	if randf() < 0.4:
+		var wx := randi_range(20, WW - 140)
+		var wy := randi_range(120, CHUNK - 30)
+		for j in 22: block(img, Rect2i(wx + j, wy + j, 112 - j*2, 1), Color("6b3f22") if j % 5 else Color("3d2418"))
+		block(img, Rect2i(wx + 50, wy - 34, 4, 34), Color("7a4a2a"))
+		img.fill_rect(Rect2i(wx + 54, wy - 32, 22, 14), Color("b8b0a0"))
+		for i in 5:
+			var at := Vector2(wx + randf_range(10, 100), top + wy - 5)
+			items.append({"p":at, "k":roll_kind(clampf(at.y / depth + 0.2, 0, 1)), "s":randi()%3, "memory":false})
+	if save.tut < 0:
+		for i in (8 if event == 3 else 3): spawn_school(top + randf_range(170 if top == 0 else 0, CHUNK))
+	chunks.append(ImageTexture.create_from_image(img))
 
 func add_fish(k: int, p: Vector2) -> void:
 	fish.append({"p":p, "k":k, "v":Vector2(randf_range(-14, 14), 0)})
@@ -375,11 +375,11 @@ func spawn_school(y: float) -> void:
 
 func fish_step(dt: float) -> void:
 	for f in fish:
-		if lit(f.p): f.v = f.v.lerp((f.p - pos).normalized() * 34, dt*3)
-		else: f.v = f.v.lerp(Vector2(signf(f.v.x + 0.01) * 12, sin(t*2 + f.p.x*0.1)*6), dt*2)
+		var calm := 3.0 if wanted.has(f.k) else 9.0
+		f.v = f.v.lerp(Vector2(signf(f.v.x + 0.01) * calm, sin(t*2 + f.p.x*0.1) * calm * 0.4), dt*2)
 		f.p += f.v * dt
 		if f.p.x < 10 or f.p.x > WW-10: f.v.x = -f.v.x
-		f.p = Vector2(clampf(f.p.x, 10, WW-10), clampf(f.p.y, 40, depth-8))
+		f.p = Vector2(clampf(f.p.x, 10, WW-10), maxf(f.p.y, 40))
 
 func roll_kind(f: float) -> int:
 	if event == 1 and randf() < 0.5:
@@ -391,11 +391,6 @@ func roll_kind(f: float) -> int:
 		if m <= f + 0.05:
 			for n in (3 if f - m < 0.3 else 1): pool.append(i)
 	return pool.pick_random()
-
-func spawn_items(x0: int, y: int, w: int, n: int) -> void:
-	for i in n:
-		var f := clampf(y / depth, 0, 1)
-		items.append({"p":Vector2(x0 + randf_range(10, w - 10), y - 5), "k":roll_kind(f), "s":randi()%3, "memory":false})
 
 # ---------- audio ----------
 func wav(data: PackedFloat32Array, loop := false) -> AudioStreamWAV:
@@ -510,7 +505,7 @@ func long_net() -> bool:
 		if Input.get_joy_axis(j, JOY_AXIS_TRIGGER_RIGHT) > 0.4: return true
 	return false
 
-func rope_len() -> float: return (110.0 + save.net * 22) * (1.7 if long_net() else 1.0)
+func rope_len() -> float: return (150.0 + save.net * 22) * (1.7 if long_net() else 1.0)
 func reach() -> float: return (78.0 + save.lamp * 11) * (0.7 if event == 2 else 1.0)
 func gun_range() -> float: return GUNS[save.gun][4] + save.range * 7
 
@@ -608,7 +603,7 @@ func check_goal() -> void:
 func make_list() -> void:
 	wanted = {}
 	buyer = randi() % BUYERS.size()
-	var pool := range(7).filter(func(i): return FISH[i][3] <= 0.6)
+	var pool := range(7).filter(func(i): return FISH[i][3] <= 0.45)
 	pool.shuffle()
 	var weight := 0
 	for k in pool:
@@ -790,7 +785,7 @@ func cut() -> void:
 	say("YOU CUT THE LOAD LOOSE.")
 
 func cam() -> Vector2:
-	return Vector2(clampf(pos.x - W/2.0, 0, WW - W), clampf(pos.y - H/2.0, -30, depth + 30 - H)).round()
+	return Vector2(clampf(pos.x - W/2.0, 0, WW - W), maxf(pos.y - H/2.0, -30)).round()
 
 func lit(p: Vector2) -> bool:
 	var d := p - pos
@@ -817,14 +812,22 @@ func _process(delta: float) -> void:
 func dive_step(dt: float) -> void:
 	var d := input_dir()
 	var heavy := 1.0 - 0.4 * minf(1.0, float(load_weight()) / capacity())
-	vel = vel.lerp(d * (58.0 + save.fins * 7) * heavy * (0.75 if long_net() else 1.0), minf(1.0, dt*6))
+	vel = vel.lerp(d * (58.0 + save.fins * 7) * (1.3 if d.y < -0.3 else 1.0) * heavy * (0.75 if long_net() else 1.0), minf(1.0, dt*6))
 	if overload > 0:
 		overload -= dt
 		vel = Vector2(vel.x * 0.5, 45)
 		if overload <= 0: return fail("THE LOAD DRAGGED YOU DOWN. HAUL LOST.")
 	pos += vel * dt
 	pos.x = clampf(pos.x, 8, WW-8)
-	pos.y = clampf(pos.y, 4, depth - 6)
+	pos.y = maxf(pos.y, 4)
+	if pos.y + 250 > chunks.size() * CHUNK: make_chunk()
+	for p in pockets:
+		if p.distance_to(pos) < 14:
+			pockets.erase(p)
+			air = minf(max_air(), air + 15)
+			play("net")
+			say("AIR POCKET! +15S")
+			break
 	if d.length() > 0.2: face = face.slerp(d.normalized(), minf(1.0, dt*9*save.sens)) if face.dot(d.normalized()) > -0.99 else d.normalized()
 	if mouse_aim:
 		var m := get_viewport().get_mouse_position() + cam() - pos
@@ -867,13 +870,17 @@ func find_loop(pts: Array) -> PackedVector2Array:
 	var b: Vector2 = pts[n-1]
 	for i in range(n-5, -1, -1):
 		var hit = Geometry2D.segment_intersects_segment(a, b, pts[i], pts[i+1])
-		if hit != null or b.distance_to(pts[i]) < 6:
+		if hit != null or b.distance_to(pts[i]) < 10:
 			return PackedVector2Array(pts.slice(i+1, n))
 	return PackedVector2Array()
 
 func catch_in(loop: PackedVector2Array) -> void:
 	var got: Array = items.filter(func(i): return Geometry2D.is_point_in_polygon(i.p, loop))
-	var netted: Array = fish.filter(func(f): return Geometry2D.is_point_in_polygon(f.p, loop))
+	var netted: Array = fish.filter(func(f):
+		if Geometry2D.is_point_in_polygon(f.p, loop): return true
+		for q in loop:
+			if q.distance_to(f.p) < 10: return true
+		return false)
 	rope.clear()
 	var n := got.size() + netted.size()
 	if n == 0: return
@@ -894,7 +901,7 @@ func catch_in(loop: PackedVector2Array) -> void:
 		play("bad")
 
 func enemy_step(dt: float) -> void:
-	var deep: float = pos.y / depth
+	var deep: float = minf(pos.y / depth, 2.0)
 	spawn_cd -= dt
 	if save.tut < 0 and spawn_cd <= 0 and pos.y > 120 and enemies.size() < 3 + mini(save.level, 5):
 		spawn_cd = maxf(1.2, 4.5 - deep*2 - save.level*0.25)
@@ -1132,7 +1139,7 @@ func _draw() -> void:
 			var cx := fmod(i*97 + t*4, WW+60) - 40
 			draw_rect(Rect2(cx, c.y+20+i*9%40, 30, 6), Color.WHITE)
 			draw_rect(Rect2(cx+6, c.y+16+i*9%40, 16, 4), Color.WHITE)
-	draw_texture(bg, Vector2.ZERO)
+	for i in chunks.size(): draw_texture(chunks[i], Vector2(0, i * CHUNK))
 	for x in range(0, WW, 16):
 		draw_rect(Rect2(x, sin(t*2 + x*0.05)*2 - 2, 14, 3), Color("d8f4ff"))
 	# boat
@@ -1158,7 +1165,7 @@ func _draw() -> void:
 		draw_texture(ft, -ft.get_size()/2)
 	draw_set_transform(-c)
 	if event == 1:
-		for i in 40: draw_rect(Rect2(fmod(i*73.0, WW), fmod(i*131.0 + t*12, depth), 2, 2), Color("ffd850"))
+		for i in 40: draw_rect(Rect2(fmod(i*73.0, WW), fmod(i*131.0 + t*12, maxf(depth, pos.y + 100)), 2, 2), Color("ffd850"))
 	for b in bubbles: draw_rect(Rect2(b, Vector2(2,2)), Color(0.8,0.95,1,0.6))
 	var frac := float(load_weight()) / capacity()
 	var rc := Color("e8d090") if frac < 0.6 else (Color("ffb020") if frac < 0.85 else Color("ff4040"))
@@ -1443,6 +1450,16 @@ func draw_screen() -> void:
 			for k in wanted:
 				text("%s %d/%d" % [FISH[k][0], mini(counts.get(k, 0), wanted[k]), wanted[k]], 4, ly, Color("fff6a0"))
 				ly += 8
+			for p in pockets:
+				var sp: Vector2 = (p - cam()).round()
+				for i in 3: hud.draw_arc(sp + Vector2(sin(t*3+i*2)*4, -fmod(t*9+i*7, 20)+8), 2.5, 0, TAU, 8, Color(0.75,0.97,1,0.7), 1)
+			var near = null
+			for f in fish:
+				if wanted.has(f.k) and counts.get(f.k, 0) < wanted[f.k] and (near == null or f.p.distance_to(pos) < near.p.distance_to(pos)): near = f
+			if near != null and near.p.distance_to(pos) > 80:
+				var a: float = (near.p - pos).angle()
+				var tip := pos - cam() + Vector2.from_angle(a) * 46
+				hud.draw_colored_polygon(PackedVector2Array([tip + Vector2.from_angle(a)*7, tip + Vector2.from_angle(a+2.4)*5, tip + Vector2.from_angle(a-2.4)*5]), Color("ffe060"))
 			for f in fish:
 				if wanted.has(f.k) and f.p.distance_to(pos) < 100:
 					hud.draw_circle((f.p - cam()).round(), 9, Color(1,0.95,0.55,0.22 + 0.1*sin(t*6)))
@@ -1520,7 +1537,8 @@ func back() -> void:
 		"shop","log","aqua": set_state("shore")
 		"shore": set_state("menu")
 
-var stick_held := false
+var stick_held := [false, false]
+var nav_at := 0
 
 func _input(ev: InputEvent) -> void:
 	if ev is InputEventKey or ev is InputEventJoypadButton:
@@ -1580,15 +1598,17 @@ func _input(ev: InputEvent) -> void:
 		elif state == "sort" and b == JOY_BUTTON_X: rinse()
 		elif state == "sort" and b == JOY_BUTTON_LEFT_SHOULDER: nav(Vector2.UP)
 		elif state == "sort" and b == JOY_BUTTON_RIGHT_SHOULDER: nav(Vector2.DOWN)
-		elif b >= JOY_BUTTON_DPAD_UP and b <= JOY_BUTTON_DPAD_RIGHT:
+		elif b >= JOY_BUTTON_DPAD_UP and b <= JOY_BUTTON_DPAD_RIGHT and Time.get_ticks_msec() - nav_at > 180:
+			nav_at = Time.get_ticks_msec()
 			nav([Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT][b - JOY_BUTTON_DPAD_UP])
 	elif ev is InputEventJoypadMotion and not state in ["dive","shore"] and ev.axis <= JOY_AXIS_LEFT_Y:
-		if absf(ev.axis_value) > 0.6 and not stick_held:
-			stick_held = true
+		if absf(ev.axis_value) > 0.6 and not stick_held[ev.axis] and Time.get_ticks_msec() - nav_at > 250:
+			stick_held[ev.axis] = true
+			nav_at = Time.get_ticks_msec()
 			last_input = "pad"
 			nav(Vector2(signf(ev.axis_value), 0) if ev.axis == JOY_AXIS_LEFT_X else Vector2(0, signf(ev.axis_value)))
 		elif absf(ev.axis_value) < 0.3:
-			stick_held = false
+			stick_held[ev.axis] = false
 
 func dive_touch(ev: InputEvent) -> void:
 	var p: Vector2 = ev.position
@@ -1663,6 +1683,16 @@ func self_test() -> void:
 	set_state("shore"); hpos = SPOTS[2][0]; interact()
 	ok = ok and walkable(Vector2(240,284)) and walkable(Vector2(240,120)) and not walkable(Vector2(80,80)) and not walkable(Vector2(100,290))
 	ok = ok and state == "shop" and shop_id == 0
+	# endless sea, air pockets, calm fish, one stick push is one menu step
+	start_dive(); pos.y = 3000; air = 20; dive_step(0.05)
+	for i in 8: dive_step(0.05)
+	ok = ok and chunks.size() > 2 and pos.y > 2900
+	pockets.append(pos); air = 20; dive_step(0.01)
+	ok = ok and air > 30
+	set_state("menu"); nav_at = -1000; focus = 0; buttons = [{"r":Rect2(0,0,10,10)},{"r":Rect2(0,20,10,10)},{"r":Rect2(0,40,10,10)}]
+	for v in [[1,1.0],[0,0.0],[1,1.0],[0,0.1],[1,0.9]]:
+		var ev := InputEventJoypadMotion.new(); ev.axis = v[0]; ev.axis_value = v[1]; _input(ev)
+	ok = ok and focus == 1
 	for e in range(1, 5):
 		event = e
 		make_world()
