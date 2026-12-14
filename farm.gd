@@ -12,7 +12,7 @@ const PATHS := ["fisher", "farmer", "rancher"]
 const PLOTS := 18
 const CAP := 300
 const PEN := Rect2(850, -160, 140, 90)
-const BARN_DOOR := Vector2(890, -20)
+const BARN_DOOR := Vector2(890, -10)
 const FARM_GATE := Vector2(788, -12)
 
 var f: Dictionary = {}
@@ -21,6 +21,13 @@ var last_clock := 0.0
 var store_tab := 0
 var slot := 1
 var doomed := 0
+var help_tab := 0
+var help_from := "menu"
+const GUIDES := ["TRAIL", "ARROW", "BEACON"]
+const HELP := [
+	["CIRCLE FISH AND FINDS WITH YOUR NET.","FISH AND TREASURE HAVE SEPARATE NETS.","NET GETTING FULL? CALL HELP FOR 10 (H / Y).","TOO HEAVY AND NO HELP? CUT, OR YOU SINK.","SWIM TO THE TOP TO KEEP YOUR HAUL.","SELL, THEN BUY NETS, GEAR AND GUNS."],
+	["THE FIELD IS UP THE LANE BY YOUR HOUSE.","DIG, PLANT, WATER, THEN HARVEST (E / A).","Q / X CHANGES THE SEED IN YOUR HAND.","WATER DAILY. RAIN DOES IT FOR YOU.","SEEDS: SEED SHOP. REPAIRS: BLACKSMITH.","SELL OR KEEP YOUR CROPS IN THE BARN."],
+	["YOUR PEN IS UP THE LANE BY YOUR HOUSE.","FEED DAILY, THEN COLLECT MILK AND EGGS.","BEES NEED FLOWERS. HONEY TAKES 2 DAYS.","BUY ANIMALS AT THE ANIMAL DEALER.","GROWN PIGS GO TO THE BUTCHER.","SELL OR KEEP PRODUCE IN THE BARN."]]
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -60,7 +67,7 @@ func new_farm() -> void:
 	for i in PLOTS: plots.append({"owned": false, "soil": 0, "crop": "", "age": 0.0, "wet": false, "fert": false})
 	f = {"paths": [], "day": 1, "barn": {}, "plots": plots, "seeds": {}, "fert": 0, "tools": {"hoe": 30, "can": 40, "sickle": 30, "hammer": 10},
 		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0},
-		"owed": 0, "earned": {"farmer": 0, "rancher": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": ""}
+		"owed": 0, "arrow": 0, "earned": {"farmer": 0, "rancher": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": ""}
 
 func load_farm() -> void:
 	if testing() or not FileAccess.file_exists(farm_file(slot)): return
@@ -70,6 +77,7 @@ func load_farm() -> void:
 			if f.has(k): f[k] = d[k]
 	f.day = int(f.day)
 	f.guide = int(f.guide)
+	f.arrow = int(f.arrow)
 
 func write_save() -> void:
 	if testing(): return
@@ -228,7 +236,7 @@ func plot_here() -> int:
 func walkable(p: Vector2) -> bool:
 	if p.y < 40:
 		if Rect2(776, -12, 24, 60).has_point(p): return true          # the lane
-		if Rect2(BARN_DOOR.x - 34, BARN_DOOR.y - 44, 68, 40).has_point(p): return false
+		if Rect2(BARN_DOOR.x - 40, BARN_DOOR.y - 50, 108, 46).has_point(p): return false
 		if Rect2(596, -184, 410, 180).has_point(p): return true
 		if p.y < 0: return false
 	return super.walkable(p)
@@ -566,13 +574,51 @@ func draw_ground(cam_at: Vector2) -> void:
 		elif not a.fed: draw_rect(Rect2(at + Vector2(7, -9), Vector2(2, 5)), Color("ff5050"))
 	for i in mini(int(f.flowers), 14):
 		draw_circle(Vector2(PEN.position.x + 6 + i * 10, PEN.end.y + 8), 2.5, Color("f86890") if i % 2 else Color("f8e858"))
-	var b := BARN_DOOR
-	draw_rect(Rect2(b + Vector2(-34, -44), Vector2(68, 44)), INK)
-	draw_rect(Rect2(b + Vector2(-32, -30), Vector2(64, 29)), Color("a83c34"))
-	for j in 14: draw_rect(Rect2(b + Vector2(-34 + j, -30 - j), Vector2(68 - j * 2, 1)), Color("6c2c28"))
-	draw_rect(Rect2(b + Vector2(-12, -22), Vector2(24, 21)), Color("6b3f22"))
-	draw_line(b + Vector2(-12, -22), b + Vector2(12, -1), Color("c89060"), 1)
-	draw_line(b + Vector2(12, -22), b + Vector2(-12, -1), Color("c89060"), 1)
+	draw_barn(BARN_DOOR)
+
+func draw_barn(b: Vector2) -> void:
+	# silo
+	draw_rect(Rect2(b + Vector2(43, -56), Vector2(24, 56)), INK)
+	draw_rect(Rect2(b + Vector2(44, -55), Vector2(22, 54)), Color("b8b0b8"))
+	draw_rect(Rect2(b + Vector2(47, -55), Vector2(4, 54)), Color("dcd4dc"))
+	for y in [-44, -30, -16]: draw_rect(Rect2(b + Vector2(44, y), Vector2(22, 2)), Color("787080"))
+	draw_circle(b + Vector2(55, -55), 12, INK)
+	draw_circle(b + Vector2(55, -55), 11, Color("8c3830"))
+	# stone footing and plank walls
+	draw_rect(Rect2(b + Vector2(-41, -39), Vector2(82, 40)), INK)
+	draw_rect(Rect2(b + Vector2(-40, -38), Vector2(80, 32)), Color("b0403a"))
+	for x in range(-36, 40, 6): draw_rect(Rect2(b + Vector2(x, -38), Vector2(1, 32)), Color("8c2c2c"))
+	draw_rect(Rect2(b + Vector2(-40, -7), Vector2(80, 7)), Color("908890"))
+	for x in range(-40, 40, 10): draw_rect(Rect2(b + Vector2(x, -7), Vector2(1, 7)), Color("605860"))
+	for x in [-40, 37]: draw_rect(Rect2(b + Vector2(x, -38), Vector2(3, 32)), Color("f0e8d8"))
+	# two-slope roof with shingles
+	var roof := PackedVector2Array([b + Vector2(-46, -36), b + Vector2(-32, -55), b + Vector2(0, -66), b + Vector2(32, -55), b + Vector2(46, -36)])
+	draw_colored_polygon(roof, Color("5c3830"))
+	for y in range(-58, -37, 5): draw_line(b + Vector2(-30 - (y + 58) * 0.7, y), b + Vector2(30 + (y + 58) * 0.7, y), Color("7c4c3c"), 1)
+	roof.append(roof[0])
+	draw_polyline(roof, Color("f0e8d8"), 2)
+	# weather vane
+	draw_rect(Rect2(b + Vector2(0, -74), Vector2(1, 8)), INK)
+	draw_rect(Rect2(b + Vector2(-4, -74), Vector2(9, 2)), Color("ffd850"))
+	# hay loft
+	draw_rect(Rect2(b + Vector2(-9, -51), Vector2(18, 13)), Color("f0e8d8"))
+	draw_rect(Rect2(b + Vector2(-7, -49), Vector2(14, 10)), Color("382018"))
+	draw_rect(Rect2(b + Vector2(-7, -44), Vector2(14, 5)), Color("e8c050"))
+	# big double doors with white braces
+	draw_rect(Rect2(b + Vector2(-17, -28), Vector2(34, 28)), Color("f0e8d8"))
+	for side in [-15, 1]:
+		var at := b + Vector2(side, -26)
+		draw_rect(Rect2(at, Vector2(14, 26)), Color("7c3428"))
+		draw_line(at, at + Vector2(14, 26), Color("f0e8d8"), 1)
+		draw_line(at + Vector2(14, 0), at + Vector2(0, 26), Color("f0e8d8"), 1)
+	# windows and hay bales
+	for x in [-33, 23]:
+		draw_rect(Rect2(b + Vector2(x, -28), Vector2(11, 11)), Color("f0e8d8"))
+		draw_rect(Rect2(b + Vector2(x + 2, -26), Vector2(7, 7)), Color("ffd870") if night() > 0.4 else Color("5878a0"))
+	for at in [Vector2(-38, -9), Vector2(-28, -9), Vector2(-33, -17)]:
+		draw_rect(Rect2(b + at, Vector2(10, 9)), INK)
+		draw_rect(Rect2(b + at + Vector2(1, 1), Vector2(8, 7)), Color("e8c050"))
+		draw_rect(Rect2(b + at + Vector2(4, 1), Vector2(1, 7)), Color("a87830"))
 
 var posed_frame := -1
 
@@ -596,7 +642,11 @@ func walker(c: int, p: Vector2, d: String, moving: bool) -> void:
 func _draw() -> void:
 	if state in ["ranch", "barn", "store"]:
 		draw_set_transform(Vector2.ZERO)
-		draw_rect(Rect2(0, 0, W, H), Color("3c6848"))
+		draw_rect(Rect2(0, 0, W, H), Color("6c2c28") if state == "barn" else Color("3c6848"))
+		if state == "barn":
+			for x in range(0, W, 12): draw_rect(Rect2(x, 0, 1, H), Color("4c1c1c"))
+			for x in [-2, 306]:
+				for y in [120, 146]: draw_rect(Rect2(x, y, 16, 24), Color("e8c050"))
 		return
 	if state in ["menu", "saves"] and f.career in ["farmer", "rancher"]:
 		draw_set_transform(Vector2.ZERO)
@@ -619,6 +669,18 @@ func _draw() -> void:
 				draw_texture_rect(tx, Rect2((at - tx.get_size()).round(), tx.get_size() * 2), false)
 		return
 	super._draw()
+	if state == "dive" or state == "pause":
+		var view := cam()
+		draw_set_transform(-view)
+		for n in 2:
+			var load_part := clampf(float(net_weight(n == 0)) / capacity(), 0.0, 1.0)
+			if load_part <= 0: continue
+			var at := pos + Vector2(-9 if n == 0 else 9, 12 + sin(t*3 + n) * 1.5)
+			var size := 3.0 + load_part * 6
+			draw_line(pos, at, Color("e8d8a8"), 1)
+			draw_circle(at, size, Color(0.25, 0.6, 0.9, 0.55) if n == 0 else Color(0.95, 0.75, 0.2, 0.55))
+			draw_arc(at, size, 0, TAU, 12, Color("e8d8a8"), 1)
+		draw_set_transform(Vector2.ZERO)
 
 func clock_face() -> void:
 	panel(Rect2(3, 3, 74, 45), Color("1a2038"))
@@ -651,7 +713,9 @@ func draw_screen() -> void:
 					story = "THE SEA TOOK YOUR TOWN IN ONE NIGHT. YOU CAME BACK WITH A LAMP AND TWO BARE HANDS. BUILD A LIFE HERE."
 					story_next = "shore"
 					save.seen = true
-					set_state("story")], ["SAVE FILES", func(): set_state("saves")], ["HOW TO PLAY", func(): set_state("help")], ["OPTIONS", func(): set_state("options")], ["CREDITS", func(): set_state("credits")]]
+					set_state("story")], ["SAVE FILES", func(): set_state("saves")], ["HOW TO PLAY", func():
+				help_from = "menu"
+				set_state("help")], ["OPTIONS", func(): set_state("options")], ["CREDITS", func(): set_state("credits")]]
 			if not OS.has_feature("web"): items.append(["QUIT", func(): get_tree().quit()])
 			for it in items:
 				btn(Rect2(110, y, 100, 13), it[0], it[1])
@@ -678,6 +742,14 @@ func draw_screen() -> void:
 					set_state("shore"))
 				y += 26
 			if adding: btn(Rect2(130, 148, 60, 14), "NOT NOW", func(): set_state("shore"))
+		"help":
+			panel(Rect2(10,6,300,168))
+			for i in 3: btn(Rect2(18 + i*96, 11, 92, 14), PATHS[i].to_upper(), func(): help_tab = i, help_tab == i)
+			for i in HELP[help_tab].size(): text(HELP[help_tab][i], 160, 36 + i*13, Color.WHITE, 1, true)
+			text("A: CHOOSE    X / B: BACK    Y: THIS HELP", 160, 120, Color("a8c0e0"), 1, true)
+			btn(Rect2(92, 132, 136, 14), "GUIDE STYLE: " + GUIDES[f.arrow], next_guide)
+			btn(Rect2(70, 152, 70, 14), "BACK", back)
+			if has_path(PATHS[help_tab]): btn(Rect2(150, 152, 100, 14), "START TOUR", start_tour.bind(PATHS[help_tab]))
 		"ranch", "barn", "store":
 			var head: String = {"ranch": "THE PEN", "barn": "THE BARN", "store": SPOTS[room][1]}[state]
 			panel(Rect2(8, 8, 304, 164))
@@ -717,29 +789,114 @@ func draw_screen() -> void:
 				text(msg, 160, 142, Color("ffe060"), 1, true)
 		_:
 			super.draw_screen()
+			if state == "dive":
+				text("FISH NET %d/%d" % [net_weight(true), capacity()], 4, 158, Color("80c8ff"))
+				text("TREASURE NET %d/%d" % [net_weight(false), capacity()], 4, 168, Color("ffd850"))
+				if load_weight() * 10 >= capacity() * 6: btn(Rect2(116, 160, 88, 14), "CALL HELP $10", call_help)
 			if state == "shore":
 				clock_face()
+				minimap()
 				var what := farm_action()
 				if what != "": btn(Rect2(90, 142, 140, 16), what, interact)
-				if hpos.y < 0 and has_path("farmer"): btn(Rect2(226, 24, 90, 13), "SEED: " + seed_name().to_upper(), func(): seed_sel = (seed_sel + 1) % CROPS.size())
-				if offer() != "": btn(Rect2(226, 40, 90, 13), "AN OFFER...", func(): set_state("paths"))
+				if hpos.y < 0 and has_path("farmer"): btn(Rect2(226, 64, 90, 13), "SEED: " + seed_name().to_upper(), func(): seed_sel = (seed_sel + 1) % CROPS.size())
+				if offer() != "": btn(Rect2(226, 80, 90, 13), "AN OFFER...", func(): set_state("paths"))
 				if guide_on() and f.guide < steps().size(): draw_guide()
 	if state in ["shore", "dive"]: weather()
+
+func next_guide() -> void:
+	f.arrow = (int(f.arrow) + 1) % GUIDES.size()
+	write_save()
+
+func start_tour(p: String) -> void:
+	f.career = p
+	f.guide = 0
+	if p == "fisher": save.tut = -1
+	write_save()
+	set_state("shore")
+
+# walk along the streets (and the farm lane), not through houses
+func route(to: Vector2) -> PackedVector2Array:
+	var road := 139.0 if to.y < 200 else 295.0
+	var list := PackedVector2Array([hpos])
+	if hpos.y < 0 and to.y < 0: list.append(to)
+	elif hpos.y < 0: list.append_array([Vector2(788, hpos.y), Vector2(788, road), Vector2(to.x, road), to])
+	elif to.y < 0: list.append_array([Vector2(hpos.x, 139), Vector2(788, 139), Vector2(788, to.y), to])
+	else: list.append_array([Vector2(hpos.x, road), Vector2(to.x, road), to])
+	return list
+
+func arrow_head(tip: Vector2, a: float, size: float) -> void:
+	var shape := PackedVector2Array([tip + Vector2.from_angle(a) * size, tip + Vector2.from_angle(a + 2.3) * size, tip + Vector2.from_angle(a - 2.3) * size])
+	hud.draw_colored_polygon(shape, Color("ffe060"))
+	shape.append(shape[0])
+	hud.draw_polyline(shape, INK, 1)
 
 func draw_guide() -> void:
 	var step: Array = steps()[f.guide]
 	panel(Rect2(30, 120, 260, 18), Color("1a2038"))
 	para(step[0], 160, 123 if step[0].length() > 58 else 127, 60, Color("ffe060"))
 	btn(Rect2(266, 104, 24, 12), "SKIP", func(): f.guide = -1)
-	var to: Vector2 = step[1] - hub_cam()
+	btn(Rect2(30, 104, 56, 12), GUIDES[f.arrow], next_guide)
+	var at := hub_cam()
+	var goal: Vector2 = step[1]
+	var to := goal - at
 	var bounce := sin(t * 6) * 3
-	if Rect2(10, 40, 300, 80).has_point(to):
-		var tip := to + Vector2(0, -18 + bounce)
-		hud.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-6, -9), tip + Vector2(6, -9)]), Color("ffe060"))
-	else:
-		var a: float = (step[1] - hpos).angle()
-		var tip := Vector2(160, 84) + Vector2.from_angle(a) * (52 + bounce)
-		hud.draw_colored_polygon(PackedVector2Array([tip + Vector2.from_angle(a) * 8, tip + Vector2.from_angle(a + 2.4) * 7, tip + Vector2.from_angle(a - 2.4) * 7]), Color("ffe060"))
+	var seen := Rect2(10, 40, 300, 80).has_point(to)
+	if f.arrow == 0:   # moving chevrons on the ground
+		var path := route(goal)
+		var walked := fmod(t * 30, 14.0)
+		for i in path.size() - 1:
+			var length := path[i].distance_to(path[i + 1])
+			while walked < length:
+				var p := path[i].lerp(path[i + 1], walked / length) - at
+				if walked > 6 or i > 0:
+					if Rect2(0, 30, W, 88).has_point(p): arrow_head(p, (path[i + 1] - path[i]).angle(), 3.5)
+				walked += 14
+			walked -= length
+	elif f.arrow == 2 and seen:
+		for k in 2: hud.draw_arc(to, 6 + fmod(t * 12 + k * 7, 14), 0, TAU, 24, Color("ffe060"), 2)
+	if seen:
+		arrow_head(to + Vector2(0, -22 + bounce), PI / 2, 8)
+		text("HERE", to.x, to.y - 38 + bounce, Color.WHITE, 1, true)
+	elif f.arrow == 1:
+		var a: float = (goal - hpos).angle()
+		var tip := Vector2(160, 84) + Vector2.from_angle(a) * (44 + bounce)
+		arrow_head(tip, a, 10)
+		text("%d M" % int(hpos.distance_to(goal) / 8), tip.x, tip.y + 10, Color.WHITE, 1, true)
+
+func map_point(p: Vector2) -> Vector2: return Vector2(234, 20) + Vector2(p.x, p.y + 196) / 16.0
+
+func minimap() -> void:
+	panel(Rect2(232, 19, 85, 42), Color("1a2038"))
+	hud.draw_rect(Rect2(map_point(Vector2(590, -190)), Vector2(26, 12)), Color("4c8c48"))
+	for road in [139.0, 295.0]: hud.draw_line(map_point(Vector2(64, road)), map_point(Vector2(1224, road)), Color("988878"), 1)
+	hud.draw_line(map_point(Vector2(788, -10)), map_point(Vector2(788, 139)), Color("c0a078"), 1)
+	hud.draw_line(map_point(Vector2(0, 372)), map_point(Vector2(1280, 372)), Color("3870b0"), 3)
+	for s in SPOTS:
+		var colour := Color("58d0ff") if s[2] == -1 else (Color("80ff80") if s[2] == 7 else (Color("888888") if s[2] in [9, 10, 11] else Color("ffa850")))
+		hud.draw_rect(Rect2(map_point(s[0]) - Vector2(1, 2), Vector2(3, 3)), colour)
+	if guide_on() and f.guide < steps().size() and fmod(t, 0.6) < 0.4: hud.draw_arc(map_point(steps()[f.guide][1]), 3, 0, TAU, 10, Color("ffe060"), 1)
+	hud.draw_rect(Rect2(map_point(hpos) - Vector2(1, 1), Vector2(3, 3)), Color.WHITE if fmod(t, 0.5) < 0.35 else Color("ff5050"))
+
+# leaving a conversation or a screen
+func close_screen() -> void:
+	match state:
+		"intro":
+			wanted = {}
+			set_state("shore")
+		"story":
+			if story_next == "outro": outro(after_memory)
+			else: set_state(story_next)
+		"outro": if not buttons.is_empty(): buttons[0].a.call()
+		"summary": set_state("shore")
+		_: back()
+
+func back() -> void:
+	match state:
+		"help": set_state(help_from)
+		"saves": set_state("menu")
+		"ranch", "barn", "paths": set_state("shore")
+		"store": set_state("inside")
+		_: super.back()
 
 func weather() -> void:
 	if season() == 1:
@@ -756,6 +913,18 @@ func _input(ev: InputEvent) -> void:
 		if (ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_Q) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_X):
 			seed_sel = (seed_sel + 1) % CROPS.size()
 			return
+	var key: bool = ev is InputEventKey and ev.pressed and not ev.echo
+	var pad: bool = ev is InputEventJoypadButton and ev.pressed
+	if rebinding < 0:
+		if state in ["menu", "shore"] and ((key and ev.physical_keycode == KEY_Y) or (pad and ev.button_index == JOY_BUTTON_Y)):
+			help_from = state
+			return set_state("help")
+		if state == "dive" and ((key and ev.physical_keycode == KEY_H) or (pad and ev.button_index == JOY_BUTTON_Y)):
+			return call_help()
+		if state == "dive" and ev is InputEventScreenTouch and ev.pressed and Rect2(116, 156, 88, 22).has_point(ev.position):
+			return call_help()
+		if not state in ["menu", "shore", "inside", "dive", "pause", "sort"] and ((key and ev.physical_keycode == KEY_X) or (pad and ev.button_index == JOY_BUTTON_X)):
+			return close_screen()
 	if state in ["ranch", "barn", "store", "saves", "paths"] and ((ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_ESCAPE) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_B)):
 		return set_state("inside" if state == "store" else ("menu" if state == "saves" else "shore"))
 	super._input(ev)
@@ -802,6 +971,28 @@ func farm_test() -> void:
 		for s in ["menu", "saves", "shore", "ranch", "barn"]:
 			set_state(s)
 			await get_tree().process_frame
+	# two nets and paid help
+	start_dive()
+	for i in 6: haul.append({"fish":6, "k":-1, "memory":false})
+	haul.append({"k":0,"s":0,"memory":false})
+	var fw := net_weight(true); save.coins = 25
+	ok = ok and load_weight() == maxi(fw, net_weight(false))
+	if fw * 10 >= capacity() * 6:
+		call_help(); ok = ok and save.coins == 15 and net_weight(true) == 0 and stowed.size() == 6 and haul.size() == 1
+	fail("OUT OF AIR. HAUL LOST."); ok = ok and stowed.is_empty() and haul.is_empty()
+	# furniture is solid, doors open by walking up, every room draws
+	for i in SPOTS.size():
+		if SPOTS[i][2] in [-1, 11]: continue
+		enter(i)
+		for o in FURN.get(SPOTS[i][2], []): ok = ok and solid_in_room(Vector2(o[1] + o[3]/2, o[2] + o[4]/2))
+		ok = ok and not solid_in_room(Vector2(160, 92)) and not solid_in_room(Vector2(160, 150))
+		await get_tree().process_frame
+	set_state("shore"); hpos = SPOTS[1][0] + Vector2(0, 3); Input.action_press("ui_up"); hub_step(0.016); Input.action_release("ui_up")
+	help_from = "shore"; set_state("help"); await get_tree().process_frame; back(); ok = ok and state == "shore"
+	f.paths = PATHS.duplicate(); f.career = "farmer"; f.guide = 0
+	for i in 3:
+		f.arrow = i; hpos = Vector2(100, 139)
+		set_state("shore"); await get_tree().process_frame
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 
@@ -820,11 +1011,15 @@ func farm_shots() -> void:
 	save.coins = 420
 	f.career = "farmer"
 	f.guide = 1
-	for s in ["menu", "home", "plaza", "night", "farm", "rain"]:
-		set_state("menu" if s == "menu" else "shore")
-		save.clock = 0.93 if s == "night" else 0.45
-		f.day = 9 if s == "rain" else 1
-		hpos = {"menu": Vector2.ZERO, "home": Vector2(750, 120), "plaza": Vector2(240, 180), "night": Vector2(300, 165), "farm": Vector2(760, -80), "rain": Vector2(400, 140)}[s]
+	for s in ["shore", "farm", "gun", "library", "home", "help"]:
+		set_state("shore")
+		save.clock = 0.45
+		hpos = Vector2(880, -30) if s == "farm" else Vector2(300, 139)
+		if s in ["gun", "library"]: enter(2 if s == "gun" else 4)
+		if s == "home":
+			enter(8)
+			save.decor = [1, 4]
+		if s == "help": set_state("help")
 		t = 1.0
 		await get_tree().create_timer(0.3).timeout
 		await RenderingServer.frame_post_draw

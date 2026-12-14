@@ -881,12 +881,29 @@ func rope_len() -> float: return (150.0 + save.net * 22) * (1.7 if long_net() el
 func reach() -> float: return (78.0 + save.lamp * 11 + (25 if boost.get("oil", 0) else 0)) * (0.7 if event == 2 else 1.0)
 func gun_range() -> float: return GUNS[save.gun][4] + save.range * 7
 
-func load_weight() -> int:
+var stowed: Array = []   # what the helper has already hauled up
+
+func net_weight(fish_net: bool) -> int:
 	var w := 0
 	for i in haul:
-		if i.has("fish"): w += FISH[i.fish][2]
+		if i.has("fish") != fish_net: continue
+		if fish_net: w += FISH[i.fish][2]
 		elif not i.memory: w += KINDS[i.k][3]
 	return w
+
+# fish and finds go in separate nets, so the heavier one is the limit
+func load_weight() -> int: return maxi(net_weight(true), net_weight(false))
+
+func call_help() -> void:
+	if state != "dive" or load_weight() * 10 < capacity() * 6: return
+	if save.coins < 10: return say("HELP COSTS 10 COINS.")
+	save.coins -= 10
+	var fish_net := net_weight(true) >= net_weight(false)
+	stowed += haul.filter(func(i): return i.has("fish") == fish_net)
+	haul = haul.filter(func(i): return i.has("fish") != fish_net)
+	overload = 0.0
+	play("coin")
+	say("HELPER HAULED UP YOUR %s NET." % ("FISH" if fish_net else "TREASURE"))
 
 func start_dive() -> void:
 	save.dives += 1
@@ -903,6 +920,7 @@ func start_dive() -> void:
 	face = Vector2.DOWN
 	boost = {"soup":save.soup, "cake":save.cake, "oil":save.oil}
 	air = max_air() + 20 * save.bread + (10 + (15 if 4 in save.decor else 0)) * save.rested
+	stowed.clear()
 	haul.clear(); enemies.clear(); shots.clear(); rope.clear(); bubbles.clear()
 	overload = 0.0
 	spawn_cd = 4.0
@@ -917,6 +935,9 @@ func say(s: String) -> void:
 
 func fail(why: String) -> void:
 	haul.clear()
+	if not stowed.is_empty():
+		surface()   # the helper's load still comes home
+		return say(why.get_slice(".", 0) + ". THE HELPER'S LOAD IS SAFE.")
 	result = why
 	play("bad")
 	rumble(1.0, 1.0, 0.6)
@@ -927,6 +948,8 @@ func fail(why: String) -> void:
 		outro("summary")
 
 func surface() -> void:
+	haul += stowed
+	stowed = []
 	var mem := haul.filter(func(i): return i.memory)
 	var caught := haul.filter(func(i): return i.has("fish"))
 	haul = haul.filter(func(i): return not i.memory and not i.has("fish"))
@@ -1088,7 +1111,7 @@ func leave() -> void:
 func room_action() -> String:
 	var id: int = SPOTS[room][2]
 	if id == 7:
-		return "SLEEP" if ipos.distance_to(Vector2(78, 100)) < 30 else ""
+		return "SLEEP" if ipos.distance_to(Vector2(80, 106)) < 40 else ""
 	if ipos.distance_to(Vector2(160, 92)) > 30: return ""
 	return {0:"BROWSE GUNS",1:"BROWSE NETS",2:"BROWSE GEAR",3:"LOOK IN THE TANK",4:"READ THE LOGBOOK",5:"BUY FOOD",6:"SEE CURIOS",8:"BUY FURNITURE",9:"TALK",10:"TALK",12:"BUY SEEDS",13:"BUY ANIMALS",14:"REPAIR TOOLS",15:"TALK TO THE BUTCHER"}.get(id, "")
 
@@ -1150,6 +1173,170 @@ func buy_decor(i: int) -> void:
 	say("THE %s IS IN YOUR HOUSE." % DECOR[i][0])
 	write_save()
 
+const FURN := {
+	0: [["gunrack",52,80,22,44],["gunrack",246,80,22,44],["target",54,134,18,24],["crate",244,138,24,22]],
+	1: [["nets",52,80,22,48],["floats",246,80,22,48],["ropes",54,136,28,22],["barrel",250,140,16,20]],
+	2: [["suit",54,82,18,40],["suit",76,82,18,40],["lamps",242,80,26,44],["crate",54,138,28,20],["barrel",250,140,16,20]],
+	3: [["tank",52,80,28,34],["tank",240,80,28,34],["tank",52,126,28,34],["tank",240,126,28,34]],
+	4: [["books",52,80,26,40],["books",242,80,26,40],["books",52,128,26,34],["desk",234,132,34,24]],
+	5: [["oven",52,80,32,42],["bread",238,80,30,30],["sacks",54,136,30,24],["table",234,128,34,28]],
+	6: [["case",52,82,30,28],["case",238,82,30,28],["case",52,128,30,28],["clock",250,126,16,36]],
+	7: [["wardrobe",240,76,28,40]],
+	8: [["chair",236,86,18,24],["desk",230,132,36,24]],
+	9: [["table",228,104,36,28],["plant",54,136,16,22],["books",242,80,26,18]],
+	10: [["table",56,104,36,28],["barrel",250,138,16,20],["nets",246,80,22,40]],
+	12: [["sacks",52,82,30,30],["sacks",52,128,30,30],["pots",240,80,28,40],["plant",246,136,18,24]],
+	13: [["hay",52,84,32,26],["hay",52,130,32,26],["cage",238,80,30,34],["trough",232,140,36,16]],
+	14: [["forge",52,80,34,42],["anvil",60,138,24,16],["tools",244,80,24,48],["barrel",250,140,16,20]],
+	15: [["meat",52,80,30,42],["meat",238,80,30,42],["block",56,136,26,22],["barrel",250,140,16,20]]}
+
+func solid_in_room(p: Vector2) -> bool:
+	var id: int = SPOTS[room][2]
+	var list: Array = FURN.get(id, [])
+	if id == 7: list = list + [["bed",60,72,40,42]]
+	if id == 8: list = list + [["bed",60,96,28,42]]
+	for o in list:
+		if Rect2(o[1] - 4, o[2] - 2, o[3] + 8, o[4] + 4).has_point(p): return true
+	return false
+
+func furniture(o: Array) -> void:
+	var x: float = o[1]
+	var y: float = o[2]
+	var w: float = o[3]
+	var h: float = o[4]
+	var wood := Color("6b3f22")
+	var lite := Color("a87038")
+	var iron := Color("4a4858")
+	draw_rect(Rect2(x + 2, y + h, w, 3), Color(0, 0, 0, 0.3))
+	match o[0]:
+		"gunrack":
+			box(Rect2(x, y, w, h), wood)
+			for k in 4:
+				draw_rect(Rect2(x + 3, y + 5 + k*10, w - 6, 2), Color("a8b0c0"))
+				draw_rect(Rect2(x + 3, y + 7 + k*10, 4, 3), lite)
+				draw_rect(Rect2(x + w - 4, y + 4 + k*10, 2, 4), Color("e85050"))
+		"target":
+			draw_circle(Vector2(x + w/2, y + 10), 10, Color.WHITE)
+			draw_circle(Vector2(x + w/2, y + 10), 6, Color("c83030"))
+			draw_circle(Vector2(x + w/2, y + 10), 2, Color.WHITE)
+			box(Rect2(x + w/2 - 2, y + 20, 4, 4), wood)
+		"nets", "ropes":
+			box(Rect2(x, y, w, h), wood)
+			if o[0] == "nets":
+				for k in range(3, int(w), 5): draw_line(Vector2(x + k, y + 3), Vector2(x + k, y + h - 3), Color("e8d8a8"), 1)
+				for k in range(3, int(h), 5): draw_line(Vector2(x + 2, y + k), Vector2(x + w - 2, y + k), Color("e8d8a8"), 1)
+			else:
+				for k in 2:
+					for j in 3: draw_arc(Vector2(x + 8 + k*13, y + 11), 3 + j*2, 0, TAU, 12, Color("d8b878"), 1)
+		"floats":
+			box(Rect2(x, y, w, h), wood)
+			for k in 8:
+				var at := Vector2(x + 6 + (k % 2)*10, y + 7 + (k/2)*11)
+				draw_circle(at, 4, Color("e85040") if k % 3 else Color("f0f0f0"))
+				draw_rect(Rect2(at + Vector2(-4, 0), Vector2(8, 1)), INK)
+		"suit":
+			box(Rect2(x + 3, y + 14, w - 6, h - 16), Color("8a6a48"))
+			draw_circle(Vector2(x + w/2, y + 9), 8, Color("d0a040"))
+			draw_circle(Vector2(x + w/2, y + 9), 4, Color("80d0f0"))
+		"lamps":
+			box(Rect2(x, y, w, h), wood)
+			for k in 3:
+				draw_rect(Rect2(x, y + 13 + k*14, w, 2), lite)
+				for j in 2:
+					draw_circle(Vector2(x + 7 + j*12, y + 8 + k*14), 4, Color(1, 0.9, 0.4, 0.35))
+					draw_rect(Rect2(x + 5 + j*12, y + 6 + k*14, 4, 6), Color("ffd850"))
+		"tank":
+			box(Rect2(x, y, w, h), iron)
+			draw_rect(Rect2(x + 2, y + 2, w - 4, h - 10), Color("3888c8"))
+			draw_rect(Rect2(x + 3, y + 3, 2, h - 14), Color(1, 1, 1, 0.4))
+			var fish_tx: Texture2D = tex["f%d" % (int(x + y) % 5)]
+			draw_texture(fish_tx, Vector2(x + 5 + sin(t + x + y)*5, y + 7))
+		"books":
+			box(Rect2(x, y, w, h), wood)
+			for row in int((h - 4) / 11):
+				for j in int((w - 4) / 4): draw_rect(Rect2(x + 3 + j*4, y + 4 + row*11 + (j % 3), 3, 9 - (j % 3)), Color(["a83848","386898","388850","a87828"][(j + row) % 4]))
+				draw_rect(Rect2(x, y + 13 + row*11, w, 2), lite)
+		"desk", "table", "block", "chair":
+			box(Rect2(x, y + 4, w, 9), lite)
+			for k in [x + 1, x + w - 4]: draw_rect(Rect2(k, y + 13, 3, h - 13), wood)
+			if o[0] == "desk":
+				box(Rect2(x + 5, y - 1, 12, 7), Color("f0e8d0"))
+				box(Rect2(x + w - 9, y - 4, 3, 8), Color("ffd850"))
+			elif o[0] == "table":
+				for k in 2: draw_circle(Vector2(x + 9 + k*15, y + 5), 4, Color("e0a050"))
+			elif o[0] == "block":
+				box(Rect2(x + 4, y - 1, 10, 6), Color("d8707c"))
+				box(Rect2(x + 17, y - 2, 3, 9), Color("c0c8d0"))
+			else: box(Rect2(x + 2, y - 8, w - 4, 12), wood)
+		"oven", "forge":
+			box(Rect2(x, y, w, h), Color("a85038") if o[0] == "oven" else Color("606070"))
+			for k in range(6, int(h) - 14, 7): draw_rect(Rect2(x, y + k, w, 1), Color(0, 0, 0, 0.35))
+			box(Rect2(x + 6, y + h - 18, w - 12, 13), Color("180c08"))
+			for k in 4: draw_circle(Vector2(x + 10 + k*5, y + h - 8 - absf(sin(t*7 + k))*4), 2.5, Color("ffa020") if k % 2 else Color("ffe060"))
+		"bread":
+			box(Rect2(x, y, w, h), wood)
+			for k in 3:
+				draw_rect(Rect2(x, y + 9 + k*9, w, 2), lite)
+				for j in 3: draw_circle(Vector2(x + 6 + j*9, y + 6 + k*9), 3.5, Color("e0a048"))
+		"sacks":
+			for k in 3:
+				var at := Vector2(x + 7 + k*8, y + 14 + (k % 2)*10)
+				draw_circle(at, 9, INK)
+				draw_circle(at, 8, Color("c8a870"))
+				draw_rect(Rect2(at + Vector2(-3, -11), Vector2(6, 4)), Color("a8885a"))
+		"case":
+			box(Rect2(x, y + 12, w, h - 12), wood)
+			box(Rect2(x + 2, y, w - 4, 13), Color(0.6, 0.8, 0.95, 0.55))
+			draw_texture(tex["k%d" % [8,12,15,16,19][int(x + y) % 5]], Vector2(x + 9, y - 1))
+		"clock":
+			box(Rect2(x, y, w, h), wood)
+			draw_circle(Vector2(x + 8, y + 9), 6, Color("f0e8d0"))
+			draw_line(Vector2(x + 8, y + 9), Vector2(x + 8, y + 9) + Vector2.from_angle(t) * 5, INK, 1)
+			draw_rect(Rect2(x + 7 + sin(t*3)*3, y + 24, 3, 8), Color("ffd850"))
+		"wardrobe":
+			box(Rect2(x, y, w, h), lite)
+			draw_rect(Rect2(x + w/2, y + 2, 1, h - 4), INK)
+			for k in [-4, 3]: draw_rect(Rect2(x + w/2 + k, y + 20, 2, 4), Color("ffd850"))
+		"plant", "pots":
+			for k in (1 if o[0] == "plant" else 3):
+				var base := Vector2(x + 3, y + h - 10 - k*14)
+				box(Rect2(base, Vector2(12, 9)), Color("b05830"))
+				for j in 3: draw_circle(base + Vector2(2 + j*4, -3 - (j % 2)*3), 4, Color("389840"))
+				if o[0] == "pots": draw_circle(base + Vector2(17, 2), 4, Color(["e85860","f0d858","f088b0"][k]))
+		"hay":
+			box(Rect2(x, y, w, h), Color("d8b048"))
+			for k in range(2, int(w), 4): draw_line(Vector2(x + k, y + 2), Vector2(x + k - 2, y + h - 2), Color("f0d878"), 1)
+			for k in [8, int(w) - 9]: draw_rect(Rect2(x + k, y, 2, h), Color("8a5a30"))
+		"cage":
+			box(Rect2(x, y, w, h), Color("382818"))
+			draw_texture(tex.hen if tex.has("hen") else tex.f0, Vector2(x + 9, y + 16))
+			for k in range(3, int(w), 5): draw_rect(Rect2(x + k, y, 1, h), Color("b0b8c0"))
+		"trough":
+			box(Rect2(x, y, w, h), wood)
+			draw_rect(Rect2(x + 3, y + 3, w - 6, 5), Color("60b0e0"))
+		"anvil":
+			box(Rect2(x, y, w, 6), Color("9098a8"))
+			box(Rect2(x + 8, y + 6, 8, 6), iron)
+			box(Rect2(x + 4, y + 12, 16, 4), iron)
+		"tools":
+			box(Rect2(x, y, w, h), wood)
+			for k in 3:
+				draw_rect(Rect2(x + 4 + k*7, y + 6, 2, h - 14), lite)
+				draw_rect(Rect2(x + 2 + k*7, y + 6 + k*3, 6, 5), Color("b0b8c8"))
+		"meat":
+			box(Rect2(x, y, w, 4), iron)
+			for k in 3:
+				draw_rect(Rect2(x + 5 + k*9, y + 4, 1, 6), Color("b0b8c0"))
+				box(Rect2(x + 2 + k*9, y + 10, 7, 20 + (k % 2)*8), Color("c85860"))
+				draw_rect(Rect2(x + 4 + k*9, y + 13, 2, 8), Color("f0b0b0"))
+		"crate":
+			box(Rect2(x, y, w, h), lite)
+			draw_line(Vector2(x, y), Vector2(x + w, y + h), wood, 2)
+			draw_line(Vector2(x + w, y), Vector2(x, y + h), wood, 2)
+		"barrel":
+			box(Rect2(x, y, w, h), Color("8a5a30"))
+			for k in [4, h - 6]: draw_rect(Rect2(x, y + k, w, 2), iron)
+
 func room_step(dt: float) -> void:
 	var d := input_dir()
 	if d.length() > 0.2:
@@ -1157,16 +1344,27 @@ func room_step(dt: float) -> void:
 		hstep += dt
 		for axis in [Vector2(d.x, 0), Vector2(0, d.y)]:
 			var to: Vector2 = ipos + axis * 72 * dt
-			if Rect2(52, 80, 216, 90).has_point(to) and not Rect2(112, 70, 96, 14).has_point(to): ipos = to
+			if Rect2(52, 80, 216, 90).has_point(to) and not Rect2(112, 70, 96, 14).has_point(to) and not solid_in_room(to): ipos = to
 	else: hstep = 0.0
 	if ipos.y > 164 and absf(ipos.x - 160) < 18 and d.y > 0: leave()
 
 func bed(x: float, y: float, big: bool) -> void:
-	var w := 34 if big else 24
-	draw_rect(Rect2(x - 1, y - 1, w + 2, 40), INK)
-	draw_rect(Rect2(x, y, w, 38), Color("8a5a30"))
-	draw_rect(Rect2(x + 2, y + 2, w - 4, 10), Color.WHITE)
-	draw_rect(Rect2(x + 2, y + 13, w - 4, 23), Color("c84858") if big else Color("4878c0"))
+	var w := 36 if big else 26
+	var quilt := Color("b83850") if big else Color("3c68b0")
+	box(Rect2(x - 2, y - 8, w + 4, 12), Color("6b3f22"))             # headboard
+	draw_rect(Rect2(x, y - 6, w, 3), Color("a87038"))
+	for k in [x - 3, x + w]:
+		box(Rect2(k, y - 11, 3, 15), Color("8a5a30"))
+		box(Rect2(k, y + 34, 3, 12), Color("8a5a30"))
+	box(Rect2(x, y + 4, w, 34), Color("e8e0d0"))                     # mattress
+	for k in (2 if big else 1):
+		box(Rect2(x + 4 + k*16, y + 6, 12 if big else 18, 8), Color.WHITE)
+		draw_rect(Rect2(x + 4 + k*16, y + 12, 12 if big else 18, 2), Color("c8d0e0"))
+	box(Rect2(x, y + 18, w, 22), quilt)
+	draw_rect(Rect2(x, y + 18, w, 4), Color("f0e8d8"))
+	for row in 2:
+		for col in int(w / 8): draw_rect(Rect2(x + 3 + col*8 + row*3, y + 26 + row*7, 3, 3), quilt.lightened(0.35))
+	box(Rect2(x - 2, y + 40, w + 4, 5), Color("6b3f22"))             # footboard
 
 func box(r_: Rect2, c: Color) -> void:
 	draw_rect(r_.grow(1), INK)
@@ -1212,13 +1410,6 @@ func draw_room() -> void:
 		box(Rect2(124, 108, 72, 46), Color("8c2c3c"))                    # runner rug
 		draw_rect(Rect2(128, 112, 64, 38), Color("c8a048"), false, 2)
 		draw_rect(Rect2(150, 123, 20, 16), Color("c8a048"))
-		for spot_x in [54, 250]:
-			box(Rect2(spot_x, 144, 14, 18), Color("8a5a30"))             # barrels
-			for k in [147, 157]: draw_rect(Rect2(spot_x, k, 14, 2), Color("4a4858"))
-			box(Rect2(spot_x, 82, 16, 40), Color("6b3f22"))              # side shelves
-			for k in 3:
-				draw_rect(Rect2(spot_x, 93 + k * 12, 16, 2), Color("a87038"))
-				for j in 3: box(Rect2(spot_x + 2 + j * 5, 87 + k * 12, 3, 6), Color(["c84850","48a060","4878c0","d8b048"][(j + k + id) % 4]))
 	if id == 7:
 		if 2 in save.decor:
 			box(Rect2(146, 32, 28, 20), Color("e8c040"))
@@ -1239,9 +1430,6 @@ func draw_room() -> void:
 			box(Rect2(244, 80, 12, 14), Color("ffd020"))
 			box(Rect2(247, 94, 6, 8), Color("e0a010"))
 	else:
-		walker(id % CLOTHES.size(), Vector2(160, 70), "down", false)
-		box(Rect2(114, 66, 92, 16), Color("6b3f22"))
-		draw_rect(Rect2(114, 66, 92, 4), Color("a87038"))
 		match id:
 			0:
 				for k in 4: box(Rect2(96 + k*40, 30 + (k % 2)*8, 28, 4), Color("8890a4"))
@@ -1254,13 +1442,16 @@ func draw_room() -> void:
 				for k in save.aqua.size(): draw_texture(tex["f%d" % save.aqua[k]], Vector2(104 + (k % 4)*28 + sin(t + k)*5, 32 + (k/4)*14))
 			4:
 				for k in 40: box(Rect2(96 + (k % 20)*7, 30 + (k/20)*18, 5, 14), Color(["a83848","386898","388850","a87828"][k % 4]))
-			5:
-				for k in 5: box(Rect2(118 + k*18, 63, 12, 6), Color("e8a850"))
 			6:
 				for k in 5: draw_texture(tex["k%d" % [8,12,15,16,19][k]], Vector2(104 + k*24, 36))
 			8:
 				bed(62, 100, false)
-				box(Rect2(220, 110, 34, 22), Color("a83848"))
+		walker(id % CLOTHES.size(), Vector2(160, 70), "down", false)
+		box(Rect2(114, 66, 92, 16), Color("6b3f22"))
+		draw_rect(Rect2(114, 66, 92, 4), Color("a87038"))
+		if id == 5:
+			for k in 5: box(Rect2(118 + k*18, 63, 12, 6), Color("e8a850"))
+	for o in FURN.get(id, []): furniture(o)
 	walker(6, ipos, hdir, hstep > 0)
 
 func walkable(p: Vector2) -> bool:
@@ -1291,6 +1482,12 @@ func hub_step(dt: float) -> void:
 			var to: Vector2 = hpos + axis * 72 * dt
 			if walkable(to): hpos = to
 	else: hstep = 0.0
+	if d.y < -0.6 and absf(d.x) < 0.5:
+		for i in SPOTS.size():
+			var door_at: Vector2 = SPOTS[i][0]
+			if SPOTS[i][2] == -1 or absf(hpos.x - door_at.x) > 11 or hpos.y < door_at.y or hpos.y > door_at.y + 5: continue
+			if SPOTS[i][2] != 11: return enter(i)
+			if msg_t <= 0: say("LOCKED. NOBODY ANSWERS.")
 	for w in walkers:
 		if w.p.distance_to(hpos) < 26:
 			w.v = Vector2.ZERO
