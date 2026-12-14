@@ -2,3 +2,5 @@
 build/
 shot_*
 *.tmp
+v2/.godot/
+v2/shot_*
