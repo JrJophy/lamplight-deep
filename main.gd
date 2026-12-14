@@ -36,7 +36,7 @@ const FISH := [["SPRAT",6,1,0.0,"a8c8e0"],["RED SNAPPER",14,2,0.0,"e0604a"],["BL
 const EVENTS := ["","GOLDEN TIDE! RICHER FINDS TODAY.","BLACK WATER. WEAK LAMP, TRIPLE COMBOS.","SHOAL RUSH! FISH EVERYWHERE.","A HUGE SHARK GUARDS A HOARD BELOW."]
 const PEOPLE := ["BAKER ANA","OLD TOMAS","MIRA THE BRIDE","DOCTOR VELL","LITTLE PIP"]
 # door position, label, id (-1 dive, 0-2 gear, 3 aquarium, 4 library, 5 bakery, 6 curios, 7 home, 8 home store, 9/10 neighbours, 11 locked)
-const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,256),"AQUARIUM",3],[Vector2(384,256),"LIBRARY",4],[Vector2(240,380),"DIVE",-1],[Vector2(560,100),"BAKERY",5],[Vector2(544,256),"CURIOS",6],[Vector2(720,100),"MY HOUSE",7],[Vector2(720,256),"HOME STORE",8],[Vector2(880,100),"MARA'S HOUSE",9],[Vector2(840,256),"TOM'S HOUSE",10],[Vector2(980,100),"BANK",18],[Vector2(960,256),"HOUSE",11],[Vector2(1080,100),"SEED SHOP",12],[Vector2(1080,256),"ANIMAL DEALER",13],[Vector2(1200,100),"BLACKSMITH",14],[Vector2(1200,256),"BUTCHER",15],[Vector2(1340,100),"CARPENTER",16],[Vector2(1340,256),"WOOD MILL",17]]
+const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,256),"AQUARIUM",3],[Vector2(384,256),"LIBRARY",4],[Vector2(240,380),"DIVE",-1],[Vector2(560,100),"BAKERY",5],[Vector2(544,256),"CURIOS",6],[Vector2(720,100),"MY HOUSE",7],[Vector2(720,256),"HOME STORE",8],[Vector2(880,100),"MARA'S HOUSE",9],[Vector2(840,256),"TOM'S HOUSE",10],[Vector2(980,100),"BANK",18],[Vector2(960,256),"SELL DEPOT",19],[Vector2(1080,100),"SEED SHOP",12],[Vector2(1080,256),"ANIMAL DEALER",13],[Vector2(1200,100),"BLACKSMITH",14],[Vector2(1200,256),"BUTCHER",15],[Vector2(1340,100),"CARPENTER",16],[Vector2(1340,256),"WOOD MILL",17]]
 const TOWN_W := 1520
 const FOUNTAIN := Vector2(240,139)
 const DAY_SECONDS := 720.0
@@ -1174,29 +1174,28 @@ func buy_decor(i: int) -> void:
 	write_save()
 
 const FURN := {
-	0: [["gunrack",52,80,22,44],["gunrack",246,80,22,44],["target",54,134,18,24],["crate",244,138,24,22]],
-	1: [["nets",52,80,22,48],["floats",246,80,22,48],["ropes",54,136,28,22],["barrel",250,140,16,20]],
-	2: [["suit",54,82,18,40],["suit",76,82,18,40],["lamps",242,80,26,44],["crate",54,138,28,20],["barrel",250,140,16,20]],
+	0: [],
+	1: [],
+	2: [],
 	3: [["tank",52,80,28,34],["tank",240,80,28,34],["tank",52,126,28,34],["tank",240,126,28,34]],
 	4: [["books",52,80,26,40],["books",242,80,26,40],["books",52,128,26,34],["desk",234,132,34,24]],
-	5: [["oven",52,80,32,42],["bread",238,80,30,30],["sacks",54,136,30,24],["table",234,128,34,28]],
-	6: [["case",52,82,30,28],["case",238,82,30,28],["case",52,128,30,28],["clock",250,126,16,36]],
+	5: [],
+	6: [],
 	7: [["wardrobe",240,76,28,40]],
-	8: [["chair",236,86,18,24],["desk",230,132,36,24]],
+	8: [],
 	9: [["table",228,104,36,28],["plant",54,136,16,22],["books",242,80,26,18]],
 	10: [["table",56,104,36,28],["barrel",250,138,16,20],["nets",246,80,22,40]],
-	12: [["sacks",52,82,30,30],["sacks",52,128,30,30],["pots",240,80,28,40],["plant",246,136,18,24]],
-	13: [["hay",52,84,32,26],["hay",52,130,32,26],["cage",238,80,30,34],["trough",232,140,36,16]],
-	14: [["forge",52,80,34,42],["anvil",60,138,24,16],["tools",244,80,24,48],["barrel",250,140,16,20]],
-	16: [["desk",54,88,34,24],["crate",54,136,28,22],["tools",244,80,24,48],["trough",232,140,36,16]],
-	17: [["logs",52,84,34,34],["logs",52,130,34,32],["logs",236,84,34,34],["block",232,136,26,22]],
-	15: [["meat",52,80,30,42],["meat",238,80,30,42],["block",56,136,26,22],["barrel",250,140,16,20]]}
+	12: [],
+	13: [],
+	14: [],
+	16: [],
+	17: [],
+	15: []}
 
 func solid_in_room(p: Vector2) -> bool:
 	var id: int = SPOTS[room][2]
 	var list: Array = FURN.get(id, [])
 	if id == 7: list = list + [["bed",60,72,40,42]]
-	if id == 8: list = list + [["bed",60,96,28,42]]
 	for o in list:
 		if Rect2(o[1] - 4, o[2] - 2, o[3] + 8, o[4] + 4).has_point(p): return true
 	return false
@@ -1453,8 +1452,6 @@ func draw_room() -> void:
 				for k in 40: box(Rect2(96 + (k % 20)*7, 30 + (k/20)*18, 5, 14), Color(["a83848","386898","388850","a87828"][k % 4]))
 			6:
 				for k in 5: draw_texture(tex["k%d" % [8,12,15,16,19][k]], Vector2(104 + k*24, 36))
-			8:
-				bed(62, 100, false)
 		walker(100 + id, Vector2(160, 70), "down", false)
 		box(Rect2(114, 66, 92, 16), Color("6b3f22"))
 		draw_rect(Rect2(114, 66, 92, 4), Color("a87038"))
@@ -2662,7 +2659,7 @@ func self_test() -> void:
 	ok = ok and capacity() == 16 + save.bag * 5 + 6 and air == max_air() + 25 and save.cake == 0
 	boost = {}
 	for i in SPOTS.size():
-		if SPOTS[i][2] in [-1, 11, 18]: continue
+		if SPOTS[i][2] in [-1, 11, 18, 19]: continue
 		enter(i); ipos = Vector2(78, 100) if SPOTS[i][2] == 7 else Vector2(160, 92); use_room(); draw_probe(i)
 	save.eggs = []; save.coins = 0; hpos = EGGS[0][0]; set_state("shore"); interact(); interact()
 	ok = ok and save.coins == 150 and save.eggs == [0]
