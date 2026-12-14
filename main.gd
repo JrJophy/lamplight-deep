@@ -783,18 +783,18 @@ func draw_hud() -> void:
 	buttons.clear()
 	match state:
 		"menu":
-			logo(14)
-			btn(Rect2(110,78,100,14), "PLAY" if save.dives == 0 else "CONTINUE", func():
+			logo(9)
+			btn(Rect2(110,80,100,14), "PLAY" if save.dives == 0 else "CONTINUE", func():
 				if save.seen: set_state("shore")
 				else:
 					story = "THE SEA TOOK YOUR TOWN IN ONE NIGHT. YOU HAVE A LAMP, A ROPE NET AND AN OLD SPEARGUN. DIVE, BRING UP WHAT YOU CAN, AND FIND OUT WHY IT SANK."
 					story_next = "shore"
 					save.seen = true
 					set_state("story"))
-			btn(Rect2(110,96,100,14), "HOW TO PLAY", func(): set_state("help"))
+			btn(Rect2(110,97,100,14), "HOW TO PLAY", func(): set_state("help"))
 			btn(Rect2(110,114,100,14), "OPTIONS", func(): set_state("options"))
-			btn(Rect2(110,132,100,14), "CREDITS", func(): set_state("credits"))
-			if not OS.has_feature("web"): btn(Rect2(110,150,100,14), "QUIT", func(): get_tree().quit())
+			btn(Rect2(110,131,100,14), "CREDITS", func(): set_state("credits"))
+			if not OS.has_feature("web"): btn(Rect2(110,148,100,14), "QUIT", func(): get_tree().quit())
 		"story":
 			panel(Rect2(40,40,240,90))
 			text("A MEMORY" if save.dives > 0 else "THE DROWNED TOWN", 160, 50, Color("ffd850"), 1, true)
