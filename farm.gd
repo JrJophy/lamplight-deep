@@ -59,6 +59,7 @@ func _ready() -> void:
 		f.paths = ["fisher"]
 		f.career = "fisher"
 	show_goal = has_path("fisher")
+	tex.tree = big_tree()
 	last_clock = save.clock
 	if "--test2" in args: farm_test()
 	elif "--shots2" in args: farm_shots()
@@ -209,7 +210,7 @@ func add_animal(kind: String) -> void:
 	f.animals.append({"kind": kind, "fed": true, "days": 0})
 	if not kind in f.kept: f.kept.append(kind)
 
-func go_dive() -> void:
+func start_work_dive() -> void:
 	if not has_path("fisher"): return say("YOU OWN NO NET OR BOAT YET.")
 	super.go_dive()
 
@@ -641,6 +642,20 @@ func door(id: int) -> Vector2:
 
 # [words, where to go, done?]
 func steps() -> Array:
+	return intro_steps() + career_steps() + [["YOU ARE READY! PRESS Y ANY TIME AND I WILL REMIND YOU.", null, null]]
+
+# [words, where to go, done?, screen area to light up]; no "done" means press NEXT
+func intro_steps() -> Array:
+	return [["HELLO, NEWCOMER! I AM NIA. I WILL SHOW YOU EVERYTHING, ONE SMALL STEP AT A TIME.", null, null],
+		["FIRST, TRY WALKING. USE W A S D, THE STICK, OR DRAG YOUR FINGER.", null, func(): return hstep > 0.8],
+		["THIS IS YOUR CLOCK: SEASON, DAY AND TIME. SHOPS CLOSE AT 23:00.", null, null, Rect2(3, 3, 74, 45)],
+		["UNDER IT IS YOUR PROFESSION. COINS SIT IN THE CLOCK BOX.", null, null, Rect2(3, 49, 74, 4 + 8 * f.paths.size())],
+		["THE ROUND MAP MOVES WITH YOU. A YELLOW DOT SHOWS WHERE TO GO.", null, null, Rect2(253, 18, 66, 66)],
+		["MENU HOLDS SAVES AND OPTIONS.", null, null, Rect2(276, 4, 40, 13)],
+		["WHEN YOU CAN DO SOMETHING, A BUTTON APPEARS. PRESS E, A, OR TAP IT.", null, null],
+		["NOW LET US LEARN YOUR WORK. FOLLOW THE YELLOW ARROWS.", null, null]]
+
+func career_steps() -> Array:
 	var sleep_step := ["AT NIGHT, SLEEP IN YOUR BED. TAKE A LOOK INSIDE.", door(7), func(): return state == "inside" and SPOTS[room][2] == 7]
 	if f.career == "farmer":
 		return [["YOUR FIELD IS UP THE LANE BESIDE YOUR HOUSE.", FARM_GATE, func(): return hpos.y < 0],
@@ -676,13 +691,24 @@ func guide_on() -> bool: return f.guide >= 0 and save.tut < 0 and f.career != ""
 func guide_step() -> void:
 	if not guide_on(): return
 	var list := steps()
-	if f.guide >= list.size() or list[f.guide][2].call():
-		f.guide = int(f.guide) + 1
-		play("coin")
-		if f.guide >= list.size():
-			f.guide = -1
-			say("TOUR COMPLETE. THE TOWN IS YOURS.")
-		write_save()
+	if f.guide >= list.size(): return guide_next()
+	if list[f.guide][2] != null and list[f.guide][2].call(): guide_next()
+
+func guide_next() -> void:
+	f.guide = int(f.guide) + 1
+	hstep = 0.0
+	play("coin")
+	if f.guide >= steps().size():
+		f.guide = -1
+		say("TOUR COMPLETE. THE TOWN IS YOURS.")
+	write_save()
+
+func talking() -> bool: return state == "shore" and guide_on() and f.guide < steps().size() and steps()[f.guide][2] == null
+
+# the first dive of a new fisher is the diving lesson
+func go_dive() -> void:
+	if guide_on() and f.career == "fisher" and save.dives == 0: save.tut = 0
+	start_work_dive()
 
 # ---------- loop, menu and drawing ----------
 func set_state(s: String) -> void:
@@ -718,6 +744,29 @@ func farm_art() -> void:
 	tex.pig = sprite([".........pp..", "..ppppppppkp.", ".ppppppppppqq", ".pppppppppp..", "..q.q...q.q.."], {"p": "f0a0a8", "q": "c87880", "k": "301820"})
 	tex.hen = sprite(["....r....", "...wwk...", "w..wwwy..", "wwwwww...", ".wwww....", "..y.y...."], {"w": "f8f4e8", "r": "e04040", "y": "f0b030", "k": "201018"})
 	tex.hive = sprite(["...yyyy...", "..yYYYYy..", ".yyyyyyyy.", ".yYYYYYYy.", "yyyyyyyyyy", "yYYYkkYYYy", "yyyykkyyyy"], {"y": "e8b040", "Y": "b87820", "k": "302010"})
+
+func big_tree() -> ImageTexture:
+	var img := Image.create(34, 50, false, Image.FORMAT_RGBA8)
+	var clumps := [[Vector2(17, 13), 12.0], [Vector2(9, 22), 9.0], [Vector2(25, 22), 9.0], [Vector2(17, 27), 11.0]]
+	for y in range(1, 49):
+		for x in range(1, 33):
+			var p := Vector2(x, y)
+			var leaf: bool = clumps.any(func(c): return p.distance_to(c[0]) <= c[1])
+			if leaf:
+				var lit: bool = clumps.any(func(c): return p.distance_to(c[0] + Vector2(-3, -4)) <= c[1] * 0.5)
+				img.set_pixel(x, y, Color("5cb05c") if lit and (x + y) % 3 else (Color("2c6c48") if (x * 7 + y * 5) % 11 < 4 else Color("3c8c50")))
+			elif x >= 14 and x <= 20 and y >= 30 or y >= 46 and x >= 11 and x <= 23:
+				img.set_pixel(x, y, Color("5a3420") if x >= 18 else Color("8a5a30"))
+	var edge := img.duplicate()
+	for y in 50:
+		for x in 34:
+			if img.get_pixel(x, y).a > 0: continue
+			for o in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var q: Vector2i = Vector2i(x, y) + o
+				if q.x >= 0 and q.y >= 0 and q.x < 34 and q.y < 50 and img.get_pixelv(q).a > 0:
+					edge.set_pixel(x, y, Color("181020"))
+					break
+	return ImageTexture.create_from_image(edge)
 
 # the field, pen and barn, drawn as part of the town
 func draw_ground(cam_at: Vector2) -> void:
@@ -796,7 +845,8 @@ func town_extras(list: Array) -> void:
 		var p: Vector2 = trees[i]
 		var up := alive(i)
 		list.append([p.y, "call", p, func():
-			if up: image_at("tree", p + Vector2(sin(t * 40) * 1.5 if chop > 0 and chop_tree == i else 0.0, 4))
+			var covers := hpos.y < p.y and Rect2(p.x - 17, p.y - 46, 34, 46).has_point(hpos + Vector2(0, -8))
+			if up: image_at("tree", p + Vector2(sin(t * 40) * 1.5 if chop > 0 and chop_tree == i else 0.0, 4), 0.45 if covers else 1.0)
 			else:
 				draw_rect(Rect2(p + Vector2(-5, -4), Vector2(10, 7)), INK)
 				draw_rect(Rect2(p + Vector2(-4, -3), Vector2(8, 5)), Color("8a5a30"))
@@ -1040,6 +1090,8 @@ func clock_face() -> void:
 	text("DAY %d" % (((int(f.day) - 1) % 7) + 1), 45, 16)
 	text(clock_text(), 45, 24)
 	text("$%d" % save.coins, 8, 41, Color("ffe060"))
+	panel(Rect2(3, 49, 74, 4 + 8 * f.paths.size()), Color("1a2038"))
+	for i in f.paths.size(): text(f.paths[i].to_upper(), 40, 52 + i * 8, Color("80e8a0"), 1, true)
 
 func draw_screen() -> void:
 	match state:
@@ -1073,13 +1125,13 @@ func draw_screen() -> void:
 			var adding: bool = not f.paths.is_empty()
 			var o := offer()
 			text("A NEW WAY OF LIFE" if adding else "HOW WILL YOU LIVE?", 160, 17, Color("ffd850"), 2, true)
-			var y := 40
+			var y := 32
 			for c in [["fisher", "FISHER - BOAT, NET, SPEARGUN", false], ["farmer", "FARMER - A FIELD AND SEEDS", false], ["rancher", "RANCHER - COWS AND HENS", false], ["rancher", "RANCHER - BEES AND FLOWERS", true], ["woodcutter", "WOODCUTTER - AN AXE AND THE FOREST", false]]:
 				if adding and c[0] != o: continue
-				btn(Rect2(50, y, 220, 20), c[1], func():
+				btn(Rect2(50, y, 220, 17), c[1], func():
 					add_path(c[0], c[2])
 					set_state("shore"))
-				y += 24
+				y += 20
 			if adding: btn(Rect2(130, 148, 60, 14), "NOT NOW", func(): set_state("shore"))
 		"help":
 			panel(Rect2(10,6,300,168))
@@ -1138,12 +1190,20 @@ func draw_screen() -> void:
 				night_life()
 				clock_face()
 				minimap()
-				if has_path("woodcutter"): text("LOGS %d/%d" % [f.logs, log_room()], 41, 49, Color("e8c080"), 1, true)
+				if has_path("woodcutter"): text("LOGS %d/%d" % [f.logs, log_room()], 40, 57 + 8 * f.paths.size(), Color("e8c080"), 1, true)
 				var what := farm_action()
 				if what != "": btn(Rect2(90, 142, 140, 16), what, interact)
-				if hpos.y < 0 and hpos.x > 576 and hpos.x < 1032 and has_path("farmer"): btn(Rect2(4, 60, 74, 13), "SEED: " + seed_name().to_upper(), func(): seed_sel = (seed_sel + 1) % CROPS.size())
-				if offer() != "": btn(Rect2(4, 76, 74, 13), "AN OFFER...", func(): set_state("paths"))
+				if hpos.y < 0 and hpos.x > 576 and hpos.x < 1032 and has_path("farmer"): btn(Rect2(4, 98, 74, 13), "SEED: " + seed_name().to_upper(), func(): seed_sel = (seed_sel + 1) % CROPS.size())
+				if offer() != "": btn(Rect2(4, 114, 74, 13), "AN OFFER...", func(): set_state("paths"))
 				if guide_on() and f.guide < steps().size(): draw_guide()
+	if guide_on():
+		var hint: String = {"inside": "PRESS A AT THE COUNTER. WALK DOWN THROUGH THE DOOR TO LEAVE.", "store": "PICK SOMETHING TO BUY IT. PRESS X TO GO BACK.", "ranch": "FEED ALL FIRST, THEN COLLECT WHAT IS READY. X GOES BACK.", "barn": "PICK PRODUCE TO SELL IT, OR KEEP IT. X GOES BACK.", "shop": "BETTER GEAR COSTS COINS. PRESS X TO GO BACK."}.get(state, "")
+		if hint != "":   # a thin strip, so it never hides a button
+			hud.draw_rect(Rect2(0, 169, W, 11), Color("1a2038"))
+			text("NIA: " + hint, 160, 172, Color("80e8a0"), 1, true)
+	if state == "paths":
+		var about := ["DIVE FOR FISH AND TREASURE WITH A NET.", "GROW CROPS IN YOUR OWN FIELD.", "KEEP COWS AND HENS. SELL MILK AND EGGS.", "KEEP BEES AMONG FLOWERS. SELL HONEY.", "CUT TREES AND SELL LOGS. MIND THE WOLVES."]
+		if f.paths.is_empty() and focus < about.size(): nia_box("CHOOSE YOUR LIFE. " + about[focus], 133)
 	if state in ["shore", "dive"]: weather()
 
 func next_guide() -> void:
@@ -1174,12 +1234,36 @@ func arrow_head(tip: Vector2, a: float, size: float) -> void:
 	shape.append(shape[0])
 	hud.draw_polyline(shape, INK, 1)
 
+func nia_box(words: String, y := 124) -> void:
+	panel(Rect2(8, y, 304, 46), Color("1a2038"))
+	hud.draw_texture_rect(tex["w2down0"], Rect2(14, y + 2, 32, 44), false)
+	text("NIA", 52, y + 5, Color("80e8a0"))
+	var line := ""
+	var row := 0
+	for word in words.split(" "):
+		if line.length() + word.length() > 60:
+			text(line, 52, y + 15 + row * 9)
+			row += 1
+			line = ""
+		line += word + " "
+	text(line, 52, y + 15 + row * 9)
+
+func spotlight(r_: Rect2) -> void:
+	var dim := Color(0, 0, 0, 0.55)
+	hud.draw_rect(Rect2(0, 0, W, r_.position.y), dim)
+	hud.draw_rect(Rect2(0, r_.end.y, W, H - r_.end.y), dim)
+	hud.draw_rect(Rect2(0, r_.position.y, r_.position.x, r_.size.y), dim)
+	hud.draw_rect(Rect2(r_.end.x, r_.position.y, W - r_.end.x, r_.size.y), dim)
+	hud.draw_rect(r_.grow(1 + absf(sin(t * 5)) * 2), Color("ffe060"), false, 2)
+
 func draw_guide() -> void:
 	var step: Array = steps()[f.guide]
-	panel(Rect2(30, 120, 260, 18), Color("1a2038"))
-	para(step[0], 160, 123 if step[0].length() > 58 else 127, 60, Color("ffe060"))
-	btn(Rect2(266, 104, 24, 12), "SKIP", func(): f.guide = -1)
-	btn(Rect2(30, 104, 56, 12), GUIDES[f.arrow], next_guide)
+	if step.size() > 3: spotlight(step[3])
+	nia_box(step[0])
+	btn(Rect2(284, 110, 28, 12), "SKIP", func(): f.guide = -1)
+	if step[2] == null: btn(Rect2(230, 156, 76, 12), "NEXT (E / A)", guide_next)
+	if step[1] == null: return
+	btn(Rect2(8, 110, 56, 12), GUIDES[f.arrow], next_guide)
 	var at := hub_cam()
 	var goal: Vector2 = step[1]
 	var to := goal - at
@@ -1242,7 +1326,7 @@ func minimap() -> void:
 		var colour := Color("58d0ff") if s[2] == -1 else (Color("80ff80") if s[2] == 7 else (Color("888888") if s[2] in [9, 10, 11] else Color("ffa850")))
 		hud.draw_rect(Rect2(m - Vector2(3, 2), Vector2(6, 5)), INK)
 		hud.draw_rect(Rect2(m - Vector2(2, 1), Vector2(4, 3)), colour)
-	if guide_on() and f.guide < steps().size():
+	if guide_on() and f.guide < steps().size() and steps()[f.guide][1] != null:
 		var goal := map_point(steps()[f.guide][1])   # far targets stick to the rim
 		goal = RADAR + (goal - RADAR).limit_length(RADAR_R - 2)
 		if fmod(t, 0.6) < 0.4: hud.draw_circle(goal, 2.5, Color("ffe060"))
@@ -1290,6 +1374,8 @@ func _input(ev: InputEvent) -> void:
 			return
 	var key: bool = ev is InputEventKey and ev.pressed and not ev.echo
 	var pad: bool = ev is InputEventJoypadButton and ev.pressed
+	if rebinding < 0 and talking() and ((key and ev.physical_keycode in [KEY_SPACE, KEY_ENTER, KEY_E]) or (pad and ev.button_index == JOY_BUTTON_A)):
+		return guide_next()
 	if rebinding < 0:
 		if state in ["menu", "shore"] and ((key and ev.physical_keycode == KEY_Y) or (pad and ev.button_index == JOY_BUTTON_Y)):
 			help_from = state
@@ -1315,8 +1401,11 @@ func farm_test() -> void:
 	var route := true
 	for y in range(130, -30, -2): route = route and walkable(Vector2(788, y))
 	ok = ok and route and walkable(plot_rect(0).get_center())
-	set_state("shore"); hpos = FARM_GATE; guide_step()
-	ok = ok and f.guide == 1
+	var first := intro_steps().size()
+	set_state("shore"); ok = ok and talking()
+	guide_next(); hstep = 1.0; guide_step(); ok = ok and f.guide == 2
+	f.guide = first; hpos = FARM_GATE; guide_step()
+	ok = ok and f.guide == first + 1
 	hpos = plot_rect(0).get_center(); f.day = 1
 	for i in 3: interact()
 	ok = ok and f.plots[0].crop == "carrot" and f.plots[0].wet
@@ -1343,7 +1432,7 @@ func farm_test() -> void:
 	# save slots
 	ok = ok and slot_text(3) != "" and save_file(2) != save_file(1)
 	for career in ["fisher", "farmer", "rancher"]:
-		f.career = career; f.guide = 0; ok = ok and steps().size() >= 6
+		f.career = career; f.guide = 0; ok = ok and steps().size() >= 12
 		for s in ["menu", "saves", "shore", "ranch", "barn"]:
 			set_state(s)
 			await get_tree().process_frame
@@ -1421,14 +1510,22 @@ func farm_shots() -> void:
 	save.coins = 420
 	f.career = "farmer"
 	f.guide = 1
-	for s in ["forest", "farm", "bridge", "night", "mill", "behind"]:
+	for s in ["forest", "nia", "clock", "choose", "store", "behind"]:
 		set_state("shore")
 		save.clock = 0.45
 		f.paths = ["farmer", "rancher", "woodcutter"]
 		f.wagon = 2; f.horse = 1; f.logs = 8; f.guide = -1
-		hpos = {"forest": Vector2(300, -100), "farm": Vector2(850, -90), "bridge": Vector2(765, 18), "night": Vector2(330, 139), "mill": Vector2(1330, 139), "behind": Vector2(890, -70)}[s]
+		hpos = {"nia": Vector2(300, 139), "clock": Vector2(300, 139), "choose": Vector2(300, 139), "store": Vector2(300, 139), "forest": Vector2(300, -100), "farm": Vector2(850, -90), "bridge": Vector2(765, 18), "night": Vector2(330, 139), "mill": Vector2(1330, 139), "behind": Vector2(890, -70)}[s]
 		hdir = "right"
-		if s == "night": save.clock = 0.93
+		f.career = "woodcutter"
+		f.guide = {"nia": 0, "clock": 2, "store": 1}.get(s, -1)
+		if s == "choose":
+			f.paths = []
+			set_state("paths")
+		if s == "store":
+			store_tab = 4
+			room = 2
+			set_state("store")
 		under = true
 		t = 1.0
 		await get_tree().create_timer(0.3).timeout
