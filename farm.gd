@@ -21,6 +21,9 @@ const MISSIONS := {
 const LOANS := [[200, 240], [500, 600], [1000, 1200]]
 const LOAN_DAYS := 7
 const MC := preload("res://mc.gd")
+const ICONS := preload("res://icons.gd")
+const SKY_WAIT := 0.8   # lie down first
+const SKY_SECS := 3.5
 const NPCS := preload("res://npcs.gd")
 const PATHS := ["fisher", "farmer", "rancher", "woodcutter"]
 const PLOTS := 18
@@ -43,6 +46,9 @@ var mc: Dictionary = {}      # animation frames of the chosen character
 var friend := 1            # villager being talked to
 var friend_says := ""
 var friend_glad := 0.0
+var sky_at := -10.0
+var sky_from := 0.0
+var sky_to := 0.0
 var npc_art: Dictionary = {}  # NPC frames, drawn the first time they are needed
 var makers: Dictionary = {}
 var act := ""                # one-off animation now playing
@@ -82,6 +88,8 @@ func _ready() -> void:
 		f.career = "fisher"
 	show_goal = has_path("fisher")
 	tex.tree = big_tree()
+	for k in ICONS.ART:
+		tex["i_" + k] = sprite(ICONS.ART[k].map(func(row): return row.left(16).rpad(16, ".")), ICONS.PAL)
 	if f.gender != "": wear_look(f.gender)
 	if "--mcsheet" in args: export_character()
 	last_clock = save.clock
@@ -264,12 +272,15 @@ func new_day() -> void:
 
 func sleep() -> void:
 	ipos = Vector2(124, 108)
-	play_act("sleep", 2.0)
 	var was_night := night() > 0.4
 	var before: float = save.clock
 	super.sleep()
 	if was_night and (before < 0.25 or before > 0.5): new_day()
 	last_clock = save.clock
+	sky_from = before
+	sky_to = save.clock
+	sky_at = t
+	play_act("sleep", SKY_WAIT + SKY_SECS + 0.8)
 
 # ---------- careers, hidden progress ----------
 func has_path(p: String) -> bool: return p in f.paths
@@ -657,6 +668,55 @@ func home_of(p: Vector2) -> Vector2:
 			best = s[0] + Vector2(0, 4)
 	return best
 
+# ---------- the sky while you sleep ----------
+func sky_playing() -> bool: return state == "inside" and t < sky_at + SKY_WAIT + SKY_SECS
+
+# the time shown part way through; time only ever runs forward
+func sky_clock(k: float) -> float: return fposmod(sky_from + fposmod(sky_to - sky_from, 1.0) * k, 1.0)
+
+func room_step(dt: float) -> void:
+	if sky_playing():
+		hstep = 0.0
+		return
+	super.room_step(dt)
+
+func draw_sky() -> void:
+	var k := smoothstep(0.0, 1.0, clampf((t - sky_at - SKY_WAIT) / SKY_SECS, 0.0, 1.0))
+	var c := sky_clock(k)
+	var dark := clampf(cos(c * TAU) * 1.6 + 0.2, 0.0, 1.0)
+	var dusk := 1.0 - absf(dark * 2.0 - 1.0)
+	var top := Color("68b8f8").lerp(Color("0c1030"), dark)
+	var low := Color("d0ecff").lerp(Color("283468"), dark).lerp(Color("f89858"), dusk * 0.85)
+	for i in 18: hud.draw_rect(Rect2(0, i * 10, W, 10), top.lerp(low, i / 17.0))
+	for i in 50: hud.draw_rect(Rect2((i * 67) % W, (i * 37) % 100, 1, 1), Color(1, 1, 1, dark * (0.6 + 0.4 * sin(t * 4 + i))))
+	var sun := (c - 0.25) / 0.5
+	if sun >= 0.0 and sun <= 1.0:
+		var at := Vector2(20 + 280 * sun, 140 - 110 * sin(PI * sun))
+		hud.draw_circle(at, 16, Color(1.0, 0.85, 0.4, 0.3))
+		hud.draw_circle(at, 10, Color("ffe060"))
+	var moon := fposmod(c - 0.75, 1.0) / 0.5
+	if moon <= 1.0:
+		var at := Vector2(20 + 280 * moon, 140 - 110 * sin(PI * moon))
+		hud.draw_circle(at, 9, Color("e8ecf8"))
+		hud.draw_circle(at + Vector2(4, -3), 8, top)
+	for i in 4:
+		var x := fposmod(i * 97.0 + t * 9, W + 60.0) - 30
+		var puff := Color(1, 1, 1, 0.75 * (1.0 - dark))
+		for part in [Rect2(x, 40 + i * 14, 28, 6), Rect2(x + 6, 36 + i * 14, 14, 4)]: hud.draw_rect(part, puff)
+	var town := Color("2c4860").lerp(Color("080a18"), dark)
+	for i in 9:   # roofs against the sky, lamps lit at night
+		var x := i * 38 - 8
+		var y := 130 + (i * 13) % 17
+		hud.draw_rect(Rect2(x, y, 34, 180 - y), town)
+		hud.draw_colored_polygon(PackedVector2Array([Vector2(x - 3, y), Vector2(x + 17, y - 12), Vector2(x + 37, y)]), town)
+		if dark > 0.4: hud.draw_rect(Rect2(x + 8 + i % 3 * 6, y + 8, 4, 5), Color("ffd870"))
+	hud.draw_rect(Rect2(0, 164, W, 16), low.darkened(0.45))
+	var mins := int(c * 1440.0)
+	text("%02d:%02d" % [mins / 60, mins % 60], 160, 8, Color.WHITE, 2, true)
+	text("SLEEPING..." if k < 0.95 else ("GOOD MORNING!" if sky_to > 0.25 and sky_to < 0.5 else "GOOD EVENING!"), 160, 170, Color("ffd850"), 1, true)
+	buttons.clear()
+	buttons.append({"r": Rect2(0, 0, W, H), "a": func(): sky_at = -10.0})
+
 # ---------- the bank ----------
 func borrow(i: int) -> void:
 	if not f.loan.is_empty() or int(f.day) < int(f.ban): return
@@ -997,7 +1057,10 @@ func displays() -> Array:
 		store_tab = id - 12
 		for e in store_items():
 			var kind: String = e[0].get_slice(" (", 0).to_lower().replace("bees + queen", "hive")
-			list.append([e[0], e[1] if e[1] > 0 else -1, buy_item.bind(e), kind if tex.has(kind) else ""])
+			list.append([e[0], e[1] if e[1] > 0 else -1, buy_item.bind(e), kind if tex.has(kind) else ("pig" if "PIG" in e[0] else "")])
+	for item in list:   # animals are shown as themselves, everything else as its picture
+		var key: String = ICONS.key_for(item[0])
+		if item[3] == "" and key != "": item[3] = "i_" + key
 	return list
 
 func display_at(i: int) -> Vector2: return Vector2(66 + (i % 6) * 37.5, 122 + (i / 6) * 30)
@@ -1010,6 +1073,12 @@ func near_display() -> int:
 func room_action() -> String:
 	return "BUY" if near_display() >= 0 else super.room_action()
 
+# a short, unmistakable name: the thing itself, not the verb or the first word
+func stand_name(label: String) -> String:
+	for pair in [["REPAIR ", ""], ["GUN ", ""], ["NET ", ""], ["FISH BREAD", "BREAD"], ["FISH TANK", "TANK"], ["SEAWEED ", ""], ["HONEY CAKE", "CAKE"], ["POT ", ""], ["FLOOR ", ""], ["BIG ", ""], ["GOLD ", ""], ["HORSE FEED", "H-FEED"], ["ANIMAL FEED", "FEED"], ["HIVE GUARD", "GUARD"]]:
+		label = label.replace(pair[0], pair[1])
+	return label.get_slice(" ", 0).left(8)
+
 func draw_room() -> void:
 	super.draw_room()
 	var list := displays()
@@ -1018,13 +1087,20 @@ func draw_room() -> void:
 	for i in list.size():
 		var at := display_at(i)
 		box(Rect2(at.x - 13, at.y - 2, 26, 9), Color("c8a048") if i == near else Color("6b3f22"))
-		if list[i][3] != "": draw_texture(tex[list[i][3]], (at - Vector2(tex[list[i][3]].get_width() / 2.0, tex[list[i][3]].get_height())).round())
+		if list[i][3] != "":
+			var tx: Texture2D = tex[list[i][3]]
+			var size := Vector2(tx.get_size()) * (2 if tx.get_height() < 10 else 1)
+			draw_texture_rect(tx, Rect2((at - Vector2(size.x / 2, size.y - 2)).round(), size), false)
 		else:
 			box(Rect2(at.x - 7, at.y - 13, 14, 11), Color.from_hsv(fmod(i * 0.17, 1.0), 0.5, 0.8))
 			draw_rect(Rect2(at.x - 7, at.y - 10, 14, 2), Color(1, 1, 1, 0.5))
 	walker(6, ipos, hdir, hstep > 0)
 
 func use_room() -> void:
+	if sky_playing():
+		sky_at = -10.0
+		act = ""
+		return
 	var near := near_display()
 	if near >= 0:
 		displays()[near][2].call()
@@ -1164,6 +1240,7 @@ func go_dive() -> void:
 
 # ---------- loop, menu and drawing ----------
 func set_state(s: String) -> void:
+	sky_at = -10.0
 	if s == "shore" and died:
 		died = false
 		chop = -1.0
@@ -1557,9 +1634,14 @@ func draw_screen() -> void:
 			var shown := displays()
 			for i in shown.size():   # a short name under each stand
 				var at := display_at(i)
-				text(shown[i][0].replace("HORSE FEED", "H-FEED").replace("ANIMAL FEED", "FEED").replace("HIVE GUARD", "GUARD").get_slice(" ", 0).left(8), at.x, at.y + 9, Color("ffe060") if i == near else Color.WHITE, 1, true)
+				text(stand_name(shown[i][0]), at.x, at.y + 9, Color("ffe060") if i == near else Color.WHITE, 1, true)
 			if near >= 0:
 				var d: Array = displays()[near]
+				if d[3] != "":   # a close look at what you are standing in front of
+					panel(Rect2(8, 18, 40, 36))
+					var tx: Texture2D = tex[d[3]]
+					var size := Vector2(tx.get_size()) * 2
+					hud.draw_texture_rect(tx, Rect2(Vector2(28, 36) - size / 2, size), false)
 				btn(Rect2(50, 22, 220, 14), "%s%s - BUY" % [d[0], "" if d[1] < 0 else "  $%d" % d[1]] if d[1] >= 0 else "%s - TAKE" % d[0], use_room)
 		"who":
 			panel(Rect2(20, 10, 280, 160))
@@ -1696,6 +1778,7 @@ func draw_screen() -> void:
 	if state == "paths":
 		var about := ["DIVE FOR FISH AND TREASURE WITH A NET.", "GROW CROPS IN YOUR OWN FIELD.", "KEEP COWS, HENS AND BEES. SELL MILK, EGGS AND HONEY.", "CUT TREES AND SELL LOGS. MIND THE WOLVES."]
 		if f.paths.is_empty() and focus < about.size(): nia_box("CHOOSE YOUR LIFE. " + about[focus], 133)
+	if sky_playing() and t >= sky_at + SKY_WAIT: draw_sky()
 	if state in ["shore", "dive"]: weather()
 
 func next_guide() -> void:
@@ -2084,6 +2167,23 @@ func farm_test() -> void:
 		if SPOTS[i][2] != 12: continue
 		set_state("shore"); enter(i); save.coins = 100; var had := int(f.seeds.get("carrot", 0)); ipos = display_at(0); use_room()
 		ok = ok and int(f.seeds.carrot) == had + 3 and save.coins == 88
+	# the sleep sky runs forward from bed time to waking, and every item has a picture
+	for i in SPOTS.size():
+		if SPOTS[i][2] != 7: continue
+		for bed_time in [0.9, 0.5]:
+			save.clock = bed_time; set_state("shore"); enter(i); ipos = Vector2(78, 100); sleep()
+			ok = ok and sky_playing() and is_equal_approx(sky_clock(0.0), bed_time) and is_equal_approx(sky_clock(1.0), save.clock)
+			ok = ok and fposmod(sky_clock(0.5) - bed_time, 1.0) < fposmod(save.clock - bed_time, 1.0)
+			sky_at = t - SKY_WAIT - 1.0; await get_tree().process_frame
+			use_room(); ok = ok and not sky_playing()
+	f.paths = ["farmer", "rancher", "woodcutter", "fisher"]; add_animal("pig"); f.animals[-1].days = 9; f.logs = 2
+	for i in SPOTS.size():
+		var id: int = SPOTS[i][2]
+		if not id in [0, 1, 2, 5, 6, 8, 12, 13, 14, 15, 16, 17]: continue
+		save.clock = 0.5; set_state("shore"); enter(i)
+		for item in displays():
+			if item[3] == "" or not tex.has(item[3]): print("NO PICTURE: ", item[0]); ok = false
+		ipos = display_at(0); await get_tree().process_frame
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 
