@@ -29,6 +29,9 @@ var doomed := 0
 var help_tab := 0
 var help_from := "menu"
 var mc: Dictionary = {}      # animation frames of the chosen character
+var friend := 1            # villager being talked to
+var friend_says := ""
+var friend_glad := 0.0
 var npc_art: Dictionary = {}  # NPC frames, drawn the first time they are needed
 var makers: Dictionary = {}
 var act := ""                # one-off animation now playing
@@ -172,7 +175,7 @@ func new_farm() -> void:
 	for i in PLOTS: plots.append({"owned": false, "soil": 0, "crop": "", "age": 0.0, "wet": false, "fert": false})
 	f = {"paths": [], "day": 1, "barn": {}, "plots": plots, "seeds": {}, "fert": 0, "tools": {"hoe": 30, "can": 40, "sickle": 30, "hammer": 10, "axe": 40},
 		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0},
-		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": ""}
+		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}}
 
 func load_farm() -> void:
 	if testing() or not FileAccess.file_exists(farm_file(slot)): return
@@ -226,6 +229,7 @@ func clock_text() -> String:
 # a day runs from 06:00 to 06:00
 func new_day() -> void:
 	f.day = int(f.day) + 1
+	f.today = {}
 	f.sold = {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0}
 	var rain := season() == 1
 	for p in f.plots:
@@ -412,7 +416,10 @@ func farm_action() -> String:
 func interact() -> void:
 	var what := farm_action()
 	if what == "":
-		if hpos.y >= 8: super.interact()
+		if hpos.y < 8: return
+		var w = near_friend()
+		if w != null and near_secret() == null and near_spot() == null: return talk_to(w.c)
+		super.interact()
 		return
 	if what.begins_with("SWING"):
 		wolf = Vector2.INF
@@ -623,6 +630,115 @@ func home_of(p: Vector2) -> Vector2:
 			best = s[0] + Vector2(0, 4)
 	return best
 
+# ---------- friends ----------
+func hearts(id: int) -> int: return mini(5, int(f.hearts.get(str(id), 0)) / 10)
+func befriend(id: int, pts: int) -> void: f.hearts[str(id)] = mini(50, int(f.hearts.get(str(id), 0)) + pts)
+
+func near_friend():
+	for w in walkers:
+		if NPCS.FRIENDS.has(w.c) and not w.get("gone", false) and w.p.distance_to(hpos) < 26: return w
+	return null
+
+func talk_to(id: int) -> void:
+	friend = id
+	friend_says = NPCS.FRIENDS[id].hello[int(f.day) % 2]
+	play("click")
+	if not f.today.has("talk%d" % id):
+		f.today["talk%d" % id] = true
+		befriend(id, 2)
+		write_save()
+	set_state("friend")
+
+func stock_of(item: String) -> int: return int(f.logs) if item == "logs" else have(item)
+
+func take(item: String, n: int) -> void:
+	if item == "logs": f.logs = int(f.logs) - n
+	else: f.barn[item] = have(item) - n
+
+func buy_bread() -> void:
+	if save.coins < 20:
+		friend_says = "BREAD COSTS 20 COINS."
+		return
+	save.coins -= 20
+	stock("bread", 1)
+	play("click")
+	write_save()
+
+func gift(item: String) -> void:
+	if f.today.has("gift%d" % friend):
+		friend_says = "YOU SPOIL ME. MAYBE TOMORROW."
+		return
+	if stock_of(item) <= 0: return
+	take(item, 1)
+	f.today["gift%d" % friend] = true
+	var rank: int = NPCS.FRIENDS[friend].likes.find(item)
+	befriend(friend, 8 if rank == 0 else (5 if rank == 1 else 3))
+	friend_says = ["I LOVE IT! HOW DID YOU KNOW?", "OH, I LIKE THIS. THANK YOU.", "THAT'S KIND OF YOU."][rank if rank >= 0 else 2]
+	friend_glad = t + 1.5
+	play("win")
+	write_save()
+
+# the next part of their story, or nothing when it is finished
+func chapter(id: int) -> Array:
+	var at := int(f.story.get(str(id), 0))
+	var all: Array = NPCS.FRIENDS[id].story
+	return all[at] if at < all.size() else []
+
+func help_friend() -> void:
+	var c := chapter(friend)
+	if c.is_empty() or hearts(friend) < c[0] or stock_of(c[2]) < c[3]: return
+	take(c[2], c[3])
+	f.story[str(friend)] = int(f.story.get(str(friend), 0)) + 1
+	befriend(friend, 10)
+	save.coins += c[5]
+	friend_says = c[4]
+	friend_glad = t + 2.5
+	play("win")
+	write_save()
+
+func friend_screen() -> void:
+	var id := friend
+	panel(Rect2(8, 8, 304, 164))
+	var anim := "cheer" if t < friend_glad else "talk"
+	hud.draw_texture_rect(npc_frame(id, anim, "down", int(t * 5) % 4), Rect2(14, 12, 64, 64), false)
+	text(NPCS.CAST[id][0], 84, 16, Color("80e8a0"))
+	for i in 5:
+		var at := Vector2(84 + i * 11, 27)
+		for r in [[1,0,2,1],[5,0,2,1],[0,1,8,2],[1,3,6,1],[2,4,4,1],[3,5,2,1]]:
+			hud.draw_rect(Rect2(at + Vector2(r[0], r[1]), Vector2(r[2], r[3])), Color("e85068") if i < hearts(id) else Color("505878"))
+	para(friend_says, 192, 40, 34)
+	var c := chapter(id)
+	if c.is_empty():
+		text("THEIR STORY IS COMPLETE.", 160, 86, Color("ffd850"), 1, true)
+	elif hearts(id) < c[0]:
+		text("GET %d HEARTS TO HEAR MORE." % c[0], 160, 86, Color("a8c0e0"), 1, true)
+	else:
+		para(c[1], 160, 76, 44)
+		btn(Rect2(80, 96, 160, 14), "GIVE %d %s (HAVE %d)" % [c[3], c[2].to_upper(), stock_of(c[2])], help_friend, stock_of(c[2]) >= c[3])
+	text("GIFT", 16, 118, Color("a8c0e0"))
+	var items: Array = (["bread"] + VALUE.keys()).filter(func(i): return have(i) > 0).slice(0, 8)
+	for i in items.size():
+		btn(Rect2(16 + (i % 4) * 72, 126 + (i / 4) * 14, 70, 12), "%s %d" % [items[i].to_upper(), have(items[i])], gift.bind(items[i]))
+	btn(Rect2(16, 156, 100, 13), "BUY BREAD 20", buy_bread)
+	text("COINS %d" % save.coins, 160, 160, Color("ffd850"), 1, true)
+	btn(Rect2(240, 156, 64, 13), "BYE", back)
+
+# off-screen villagers never move by themselves, so the routine walks them
+func routine(dt: float) -> void:
+	var view := Rect2(hub_cam(), Vector2(W, H)).grow(24)
+	for w in walkers:
+		if not NPCS.FRIENDS.has(w.c) or w.p.distance_to(hpos) < 26: continue
+		var to := NPCS.spot(w.c, save.clock * 24.0)
+		if w.p.distance_to(to) <= 30: continue
+		if not view.has_point(w.p) and not view.has_point(to):
+			w.p = to
+			continue
+		var step := Vector2(signf(to.x - w.p.x), 0) if absf(to.x - w.p.x) > 4 else Vector2(0, signf(to.y - w.p.y))
+		w.v = step * 24
+		w.d = facing(step)
+		w.wait = 0.5
+		if not view.has_point(w.p): w.p += w.v * dt
+
 func hub_step(dt: float) -> void:
 	if asleep():   # everyone heads for the nearest door
 		var awake := Rect2(hub_cam(), Vector2(W, H)).grow(24)
@@ -641,6 +757,7 @@ func hub_step(dt: float) -> void:
 				w.gone = false
 				w.p.y += 40
 				w.wait = 0.5
+		routine(dt)
 	super.hub_step(dt)
 
 func forest_step(dt: float) -> void:
@@ -1122,6 +1239,10 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO)
 		draw_rect(Rect2(0, 0, W, H), Color("182048"))
 		return
+	if state == "friend":
+		draw_set_transform(Vector2.ZERO)
+		draw_rect(Rect2(0, 0, W, H), Color("2c5848"))
+		return
 	if state in ["ranch", "barn", "store"]:
 		draw_set_transform(Vector2.ZERO)
 		draw_rect(Rect2(0, 0, W, H), Color("6c2c28") if state == "barn" else Color("3c6848"))
@@ -1195,6 +1316,7 @@ func clock_face() -> void:
 
 func draw_screen() -> void:
 	match state:
+		"friend": friend_screen()
 		"who":
 			panel(Rect2(20, 10, 280, 160))
 			text("WHO ARE YOU?", 160, 18, Color("ffd850"), 2, true)
@@ -1303,6 +1425,9 @@ func draw_screen() -> void:
 					if not w.get("gone", false) and w.p.distance_to(hpos) < 26:
 						var tag: Vector2 = w.p - hub_cam()
 						text(NPCS.CAST[w.c][0], tag.x, tag.y + 3, Color("80e8a0"), 1, true)
+				var pal = near_friend()
+				if pal != null and near_secret() == null and near_spot() == null and farm_action() == "":
+					btn(Rect2(100, 142, 120, 16), "TALK TO " + NPCS.CAST[pal.c][0], interact)
 				night_life()
 				clock_face()
 				minimap()
@@ -1466,7 +1591,7 @@ func back() -> void:
 	match state:
 		"help": set_state(help_from)
 		"saves": set_state("menu")
-		"ranch", "barn", "paths": set_state("shore")
+		"ranch", "barn", "paths", "friend": set_state("shore")
 		"store": set_state("inside")
 		_: super.back()
 
@@ -1502,7 +1627,7 @@ func _input(ev: InputEvent) -> void:
 			return call_help()
 		if not state in ["menu", "shore", "inside", "dive", "pause", "sort"] and ((key and ev.physical_keycode == KEY_X) or (pad and ev.button_index == JOY_BUTTON_X)):
 			return close_screen()
-	if state in ["ranch", "barn", "store", "saves", "paths"] and ((ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_ESCAPE) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_B)):
+	if state in ["ranch", "barn", "store", "saves", "paths", "friend"] and ((ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_ESCAPE) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_B)):
 		return set_state("inside" if state == "store" else ("menu" if state == "saves" else "shore"))
 	super._input(ev)
 
@@ -1583,8 +1708,8 @@ func farm_test() -> void:
 	feed_all(); ok = ok and f.feed == maxi(0, 10 - mouths)
 	ok = ok and walkable(Vector2(300, 18)) and walkable(Vector2(788, 0))
 	set_state("shore"); hpos = Vector2(100, 139)
-	walkers[0].p = Vector2(1100, 139); walkers[0].wait = 0.0
-	hub_step(0.5); ok = ok and walkers[0].p == Vector2(1100, 139) and walkers[0].wait == 0.0
+	# off screen, a villager is simply where their day says
+	save.clock = 0.5; walkers[0].p = Vector2(1100, 160); walkers[0].gone = false; hub_step(0.5); ok = ok and walkers[0].p == NPCS.spot(walkers[0].c, save.clock * 24.0)
 	# woodcutter: cut, carry, wagon, horse, mill, regrowth
 	f.paths = PATHS.duplicate(); f.tools.axe = 40; f.logs = 0; f.wagon = 0; f.horse = 0; f.horse_fed = 0; f.chopped = {}; died = false
 	save.clock = 0.5; set_state("shore"); hpos = trees[0] + Vector2(12, 0)
@@ -1635,8 +1760,36 @@ func farm_test() -> void:
 	for i in SPOTS.size():
 		if SPOTS[i][2] in [-1, 11]: continue
 		save.clock = 0.5; enter(i); await get_tree().process_frame
+	# routines: every spot can be stood on, and an on-screen villager gets there
+	set_state("shore")
+	for id in NPCS.FRIENDS:
+		for hour in [7, 12, 18]: ok = ok and walkable(NPCS.spot(id, hour))
+		var w: Dictionary = walkers.filter(func(v): return v.c == id)[0]
+		for hour in [7, 12, 18, 7]:
+			var goal := NPCS.spot(id, hour)
+			save.clock = hour / 24.0
+			hpos = goal + Vector2(0, 60)
+			for i in 900: routine(1.0 / 30); if_step(w)
+			if w.p.distance_to(goal) > 31: print("STUCK ", id, " at ", w.p, " going to ", goal); ok = false
+	# hearts: once a day, loved beats liked, stories need both hearts and goods
+	f.hearts = {}; f.story = {}; f.today = {}; f.barn = {"egg": 3}; save.coins = 100
+	talk_to(1); ok = ok and state == "friend" and f.hearts["1"] == 2
+	talk_to(1); ok = ok and f.hearts["1"] == 2
+	gift("egg"); ok = ok and f.hearts["1"] == 10 and have("egg") == 2
+	gift("egg"); ok = ok and f.hearts["1"] == 10 and have("egg") == 2
+	new_day(); gift("egg"); ok = ok and f.hearts["1"] == 18
+	help_friend(); ok = ok and chapter(1)[0] == 1
+	buy_bread(); help_friend(); ok = ok and int(f.story["1"]) == 1 and have("bread") == 0 and save.coins == 100
+	await get_tree().process_frame
+	f.hearts = {}; buy_bread(); help_friend(); ok = ok and int(f.story["1"]) == 1
+	back(); ok = ok and state == "shore"
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
+
+# what the hub does to one on-screen walker, for the routine check
+func if_step(w: Dictionary) -> void:
+	var to: Vector2 = w.p + w.v / 30.0
+	if Rect2(hub_cam(), Vector2(W, H)).grow(24).has_point(w.p) and walkable(to): w.p = to
 
 func farm_shots() -> void:
 	new_farm()
