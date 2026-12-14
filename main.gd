@@ -36,16 +36,16 @@ const FISH := [["SPRAT",6,1,0.0,"a8c8e0"],["RED SNAPPER",14,2,0.0,"e0604a"],["BL
 const EVENTS := ["","GOLDEN TIDE! RICHER FINDS TODAY.","BLACK WATER. WEAK LAMP, TRIPLE COMBOS.","SHOAL RUSH! FISH EVERYWHERE.","A HUGE SHARK GUARDS A HOARD BELOW."]
 const PEOPLE := ["BAKER ANA","OLD TOMAS","MIRA THE BRIDE","DOCTOR VELL","LITTLE PIP"]
 # door position, label, id (-1 dive, 0-2 gear, 3 aquarium, 4 library, 5 bakery, 6 curios, 7 home, 8 home store, 9/10 neighbours, 11 locked)
-const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,256),"AQUARIUM",3],[Vector2(384,256),"LIBRARY",4],[Vector2(240,380),"DIVE",-1],[Vector2(560,100),"BAKERY",5],[Vector2(544,256),"CURIOS",6],[Vector2(720,100),"MY HOUSE",7],[Vector2(720,256),"HOME STORE",8],[Vector2(880,100),"MARA'S HOUSE",9],[Vector2(840,256),"TOM'S HOUSE",10],[Vector2(980,100),"HOUSE",11],[Vector2(960,256),"HOUSE",11],[Vector2(1080,100),"SEED SHOP",12],[Vector2(1080,256),"ANIMAL DEALER",13],[Vector2(1200,100),"BLACKSMITH",14],[Vector2(1200,256),"BUTCHER",15]]
-const TOWN_W := 1280
+const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,256),"AQUARIUM",3],[Vector2(384,256),"LIBRARY",4],[Vector2(240,380),"DIVE",-1],[Vector2(560,100),"BAKERY",5],[Vector2(544,256),"CURIOS",6],[Vector2(720,100),"MY HOUSE",7],[Vector2(720,256),"HOME STORE",8],[Vector2(880,100),"MARA'S HOUSE",9],[Vector2(840,256),"TOM'S HOUSE",10],[Vector2(980,100),"HOUSE",11],[Vector2(960,256),"HOUSE",11],[Vector2(1080,100),"SEED SHOP",12],[Vector2(1080,256),"ANIMAL DEALER",13],[Vector2(1200,100),"BLACKSMITH",14],[Vector2(1200,256),"BUTCHER",15],[Vector2(1340,100),"CARPENTER",16],[Vector2(1340,256),"WOOD MILL",17]]
+const TOWN_W := 1520
 const FOUNTAIN := Vector2(240,139)
 const DAY_SECONDS := 720.0
 # key, label, price, what it does
 const TREATS := {5:[["bread","FISH BREAD",40,"+20S AIR"],["soup","SEAWEED SOUP",50,"SWIM FASTER"],["cake","HONEY CAKE",50,"NET HOLDS +6"]],
 	6:[["charm","LUCKY CHARM",60,"MORE HOARDS"],["oil","LAMP OIL",45,"LONGER LAMP"]]}
 const DECOR := [["RUG",80],["POT PLANT",60],["PAINTING",150],["FLOOR LAMP",120],["BIG BED",250],["FISH TANK",300],["GOLD TROPHY",500]]
-const ROOFS := ["c05830","3c6894","a83c34","2f8088","74508c","","d07830","8c4470","a84030","c89030","b85870","4c7090","6c7080","8c6040","4c8048","b07838","585868","a84850"]
-const LAMPS := [Vector2(160,126), Vector2(320,126), Vector2(480,126), Vector2(640,126), Vector2(830,126), Vector2(930,126), Vector2(1030,126), Vector2(1140,126), Vector2(160,282), Vector2(315,282), Vector2(465,282), Vector2(625,282), Vector2(780,282), Vector2(900,282), Vector2(1020,282), Vector2(1140,282), Vector2(205,326), Vector2(276,326)]
+const ROOFS := ["c05830","3c6894","a83c34","2f8088","74508c","","d07830","8c4470","a84030","c89030","b85870","4c7090","6c7080","8c6040","4c8048","b07838","585868","a84850","806040","508070"]
+const LAMPS := [Vector2(160,126), Vector2(320,126), Vector2(480,126), Vector2(640,126), Vector2(830,126), Vector2(930,126), Vector2(1030,126), Vector2(1140,126), Vector2(160,282), Vector2(315,282), Vector2(465,282), Vector2(625,282), Vector2(780,282), Vector2(900,282), Vector2(1020,282), Vector2(1140,282), Vector2(205,326), Vector2(276,326), Vector2(1260,126), Vector2(1420,126), Vector2(1260,282), Vector2(1420,282)]
 const BUSHES := [Vector2(34,184),Vector2(150,62),Vector2(175,196),Vector2(320,70),Vector2(316,224),Vector2(470,196),Vector2(490,66),Vector2(612,186),Vector2(605,310),Vector2(40,318),Vector2(160,318),Vector2(322,320),Vector2(462,316),Vector2(180,70)]
 # one-time secrets: position, coins, words
 const EGGS := [[Vector2(400,52),150,"BEHIND THE GUN SHOP: A GOLDEN DUCK!"],[Vector2(24,328),100,"A MESSAGE IN A BOTTLE, WITH COINS!"],[Vector2(620,52),200,"THE MAYOR'S HIDDEN PURSE!"],[Vector2(96,208),80,"A LOOSE STONE... SOMEBODY'S SAVINGS."]]
@@ -496,7 +496,7 @@ func make_ground() -> void:
 			img.fill_rect(Rect2i(p.x + 2, p.y + 1, 1, 2), Color("64a050"))
 			if i % 17 == 0: img.fill_rect(Rect2i(p.x, p.y, 2, 2), [Color("e85860"), Color("f0d858"), Color("e8e8f8")][i % 3])
 	# warm flagstone streets
-	var paths := [Rect2i(64,128,1160,22), Rect2i(228,128,24,202), Rect2i(80,284,1144,22)]
+	var paths := [Rect2i(64,128,1420,22), Rect2i(228,128,24,202), Rect2i(80,284,1404,22), Rect2i(165,26,20,102), Rect2i(325,26,20,102), Rect2i(485,26,20,102), Rect2i(645,26,20,102), Rect2i(1145,26,20,102), Rect2i(1440,26,20,278), Rect2i(325,150,20,134), Rect2i(460,150,20,134), Rect2i(645,150,20,134), Rect2i(1145,150,20,134)]
 	for p in paths: img.fill_rect(p.grow(3), Color("5c4c44"))
 	for p in paths: img.fill_rect(p, Color("8a7460"))
 	for p in paths:
@@ -1113,7 +1113,7 @@ func room_action() -> String:
 	if id == 7:
 		return "SLEEP" if ipos.distance_to(Vector2(80, 106)) < 40 else ""
 	if ipos.distance_to(Vector2(160, 92)) > 30: return ""
-	return {0:"BROWSE GUNS",1:"BROWSE NETS",2:"BROWSE GEAR",3:"LOOK IN THE TANK",4:"READ THE LOGBOOK",5:"BUY FOOD",6:"SEE CURIOS",8:"BUY FURNITURE",9:"TALK",10:"TALK",12:"BUY SEEDS",13:"BUY ANIMALS",14:"REPAIR TOOLS",15:"TALK TO THE BUTCHER"}.get(id, "")
+	return {0:"BROWSE GUNS",1:"BROWSE NETS",2:"BROWSE GEAR",3:"LOOK IN THE TANK",4:"READ THE LOGBOOK",5:"BUY FOOD",6:"SEE CURIOS",8:"BUY FURNITURE",9:"TALK",10:"TALK",12:"BUY SEEDS",13:"BUY ANIMALS",14:"REPAIR TOOLS",15:"TALK TO THE BUTCHER",16:"SEE THE CARPENTER",17:"SELL LOGS"}.get(id, "")
 
 func use_room() -> void:
 	if room_action() == "": return
@@ -1188,6 +1188,8 @@ const FURN := {
 	12: [["sacks",52,82,30,30],["sacks",52,128,30,30],["pots",240,80,28,40],["plant",246,136,18,24]],
 	13: [["hay",52,84,32,26],["hay",52,130,32,26],["cage",238,80,30,34],["trough",232,140,36,16]],
 	14: [["forge",52,80,34,42],["anvil",60,138,24,16],["tools",244,80,24,48],["barrel",250,140,16,20]],
+	16: [["desk",54,88,34,24],["crate",54,136,28,22],["tools",244,80,24,48],["trough",232,140,36,16]],
+	17: [["logs",52,84,34,34],["logs",52,130,34,32],["logs",236,84,34,34],["block",232,136,26,22]],
 	15: [["meat",52,80,30,42],["meat",238,80,30,42],["block",56,136,26,22],["barrel",250,140,16,20]]}
 
 func solid_in_room(p: Vector2) -> bool:
@@ -1329,6 +1331,13 @@ func furniture(o: Array) -> void:
 				draw_rect(Rect2(x + 5 + k*9, y + 4, 1, 6), Color("b0b8c0"))
 				box(Rect2(x + 2 + k*9, y + 10, 7, 20 + (k % 2)*8), Color("c85860"))
 				draw_rect(Rect2(x + 4 + k*9, y + 13, 2, 8), Color("f0b0b0"))
+		"logs":
+			for row in 3:
+				for k in 3 - row % 2:
+					var at := Vector2(x + 7 + k*11 + (row % 2)*5, y + h - 7 - row*10)
+					draw_circle(at, 6, INK)
+					draw_circle(at, 5, Color("8a5a30"))
+					draw_circle(at, 2.5, Color("d8a868"))
 		"crate":
 			box(Rect2(x, y, w, h), lite)
 			draw_line(Vector2(x, y), Vector2(x + w, y + h), wood, 2)
@@ -1375,7 +1384,7 @@ func draw_room() -> void:
 	draw_cam = Vector2.ZERO
 	var id: int = SPOTS[room][2]
 	draw_rect(Rect2(0, 0, W, H), Color("0c0810"))
-	var wall := Color(["a86048","4c7890","687850","305878","785038","000000","b87048","685080","8a5a38","907050","a86878","687088","687850","a88858","686878","a86860"][id] if id != 5 else "b87048")
+	var wall := Color(["a86048","4c7890","687850","305878","785038","000000","b87048","685080","8a5a38","907050","a86878","687088","687850","a88858","686878","a86860","90683c","786048"][id] if id != 5 else "b87048")
 	box(Rect2(36, 20, 248, 154), Color("3c2418"))                       # outer wall
 	for x in range(36, 284, 16): draw_rect(Rect2(x, 20, 1, 8), Color("241408"))
 	box(Rect2(48, 28, 224, 44), wall)                                   # back wall
@@ -1898,7 +1907,7 @@ func put(name: String, x: float, y: float, cx: float, flip := 1.0) -> void:
 	draw_set_transform(Vector2(-cx, 0))
 
 func hub_cam() -> Vector2:
-	return Vector2(clampf(hpos.x - W/2.0, 0, TOWN_W - W), clampf(hpos.y - H/2.0, -196, 404 - H)).round()
+	return Vector2(clampf(hpos.x - W/2.0, 0, TOWN_W - W), clampf(hpos.y - H/2.0, -262, 404 - H)).round()
 
 func walker(c: int, p: Vector2, d: String, moving: bool) -> void:
 	var f := int(t * 6) % 2
@@ -1941,6 +1950,8 @@ func image_at(name: String, base: Vector2, alpha := 1.0) -> void:
 	draw_texture(tx, (base - Vector2(tx.get_width()/2.0, tx.get_height())).round(), Color(1,1,1,alpha))
 
 # everything with height is drawn back to front, so things can hide behind other things
+func town_extras(_list: Array) -> void: pass
+
 func draw_town(cam_at: Vector2, people: Array) -> void:
 	draw_ground(cam_at)
 	var list: Array = []
@@ -1950,10 +1961,6 @@ func draw_town(cam_at: Vector2, people: Array) -> void:
 			var behind := state == "shore" and Rect2(door.x - 40, door.y - 82, 92, 43).has_point(hpos)
 			list.append([door.y, ("cabin" if spot[2] == 7 else "house%d" % SPOTS.find(spot)) + ("_n" if night() > 0.55 else ""), door + Vector2(6 if spot[2] != 7 else 0, 0), 0.5 if behind else 1.0])
 	for i in BUSHES.size(): list.append([BUSHES[i].y + 4, "bush", BUSHES[i] + Vector2(0, 6), 1.0])
-	for i in TOWN_W / 16:
-		var tx := 8 + i*16
-		if tx > 576 and tx < 1028: continue   # the farm: no forest beyond its fence
-		for row in 3: list.append([4.0 - row*26, "tree", Vector2(tx + row*5, 2 - row*26 + (i % 2) * 3), 1.0])
 	list.append([FOUNTAIN.y + 10, "fountain", FOUNTAIN, 1.0])
 	for i in 8:
 		for x in [6, TOWN_W - 6]: list.append([70.0 + i*34, "tree", Vector2(x, 70 + i*34), 1.0])
@@ -1964,6 +1971,7 @@ func draw_town(cam_at: Vector2, people: Array) -> void:
 	for i in SPOTS.size():
 		if SPOTS[i][2] != -1 and i % 2 == 0: list.append([SPOTS[i][0].y + 3, "barrel", SPOTS[i][0] + Vector2(-32, 3), 1.0])
 	for p in people: list.append([p[1].y, "who", p, 1.0])
+	town_extras(list)
 	list.sort_custom(func(a, b): return a[0] < b[0])
 	var view := view_rect(cam_at)
 	for o in list:
@@ -1978,6 +1986,7 @@ func draw_town(cam_at: Vector2, people: Array) -> void:
 				draw_rect(Rect2(o[2] + Vector2(-21,-12), Vector2(42,13)), INK)
 				draw_rect(Rect2(o[2] + Vector2(-20,-11), Vector2(40,11)), Color("9a5c34"))
 				for k in 3: draw_texture(tex["f%d" % k], o[2] + Vector2(-19 + k*13, -16))
+			"call": o[3].call()
 			"fountain":
 				var at: Vector2 = o[2]
 				draw_circle(at + Vector2(0, 2), 20, INK)
@@ -2014,7 +2023,7 @@ func draw_scene() -> void:
 
 func _draw() -> void:
 	if state == "shore":
-		var people: Array = walkers.map(func(w): return [w.c, w.p, w.d, w.v != Vector2.ZERO])
+		var people: Array = walkers.filter(func(w): return not w.get("gone", false)).map(func(w): return [w.c, w.p, w.d, w.v != Vector2.ZERO])
 		people.append([6, hpos, hdir, hstep > 0])
 		draw_town(hub_cam(), people)
 		draw_set_transform(Vector2.ZERO)
@@ -2228,7 +2237,7 @@ func draw_screen() -> void:
 			btn(Rect2(236,155,68,13), "BACK", func(): set_state("menu"))
 		"inside":
 			text(SPOTS[room][1], 160, 7, Color("ffd850"), 2, true)
-			var keeper: String = {0:KEEPERS[0], 1:KEEPERS[1], 2:KEEPERS[2], 3:"KEEPER NEMI", 4:"LIBRARIAN ORLA", 5:"BAKER ANA", 6:"MADAME VELL", 8:"CARPENTER JOSS", 9:"MARA", 10:"TOM", 12:"SOWER WREN", 13:"DEALER HOB", 14:"SMITH AGNA", 15:"BUTCHER ROLF"}.get(SPOTS[room][2], "")
+			var keeper: String = {0:KEEPERS[0], 1:KEEPERS[1], 2:KEEPERS[2], 3:"KEEPER NEMI", 4:"LIBRARIAN ORLA", 5:"BAKER ANA", 6:"MADAME VELL", 8:"CARPENTER JOSS", 9:"MARA", 10:"TOM", 12:"SOWER WREN", 13:"DEALER HOB", 14:"SMITH AGNA", 15:"BUTCHER ROLF", 16:"CARPENTER ODA", 17:"MILLER BRAM"}.get(SPOTS[room][2], "")
 			if keeper != "": text(keeper, 160, 86, Color.WHITE, 1, true)
 			text("COINS %d" % save.coins, 4, 4)
 			btn(Rect2(276,4,40,13), "EXIT", leave)
@@ -2266,7 +2275,7 @@ func draw_screen() -> void:
 			if show_goal: text("%s %d/%d" % [title(save.level), save.progress, target()], 200, 7, Color("ffd850"), 1, true)
 			btn(Rect2(276,4,40,13), "MENU", func(): set_state("menu"))
 			for w in walkers:
-				if w.p.distance_to(hpos) < 26: bubble(VILLAGERS[w.line], w.p.x - at.x)
+				if not w.get("gone", false) and w.p.distance_to(hpos) < 26: bubble(VILLAGERS[w.line], w.p.x - at.x)
 			var secret = near_secret()
 			var spot = near_spot()
 			if secret != null: btn(Rect2(110,142,100,16), "SEARCH", interact)

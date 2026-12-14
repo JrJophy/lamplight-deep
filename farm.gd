@@ -8,10 +8,13 @@ const CROPS := {"carrot": [4, 16, 2, "f08830"], "potato": [6, 24, 3, "c8a060"], 
 # price, product, days per product
 const ANIMALS := {"cow": [150, "milk", 1], "goat": [120, "goat milk", 1], "pig": [100, "pig", 5], "hen": [30, "egg", 1], "hive": [140, "honey", 2]}
 const VALUE := {"carrot": 16, "potato": 24, "tomato": 32, "cabbage": 48, "milk": 25, "goat milk": 18, "egg": 8, "honey": 60, "wax": 15, "cheese": 55, "meat": 300, "pig": 220}
-const PATHS := ["fisher", "farmer", "rancher"]
+const LOG_PRICE := 8
+const PATHS := ["fisher", "farmer", "rancher", "woodcutter"]
 const PLOTS := 18
 const CAP := 300
-const PEN := Rect2(850, -160, 140, 90)
+const PENS := {"cow": Rect2(836,-236,80,34), "goat": Rect2(924,-236,80,34), "pig": Rect2(836,-194,80,34), "hen": Rect2(924,-194,80,34), "hive": Rect2(836,-152,80,34)}
+const BRIDGE := Rect2(770, 6, 36, 24)
+const FORESTS := [Rect2(12,-244,560,254), Rect2(1032,-244,476,254)]
 const BARN_DOOR := Vector2(890, -10)
 const FARM_GATE := Vector2(788, -12)
 
@@ -23,11 +26,18 @@ var slot := 1
 var doomed := 0
 var help_tab := 0
 var help_from := "menu"
+var under := false       # walking beneath the bridge
+var died := false
+var chop := -1.0         # seconds left on the tree being cut
+var chop_tree := -1
+var wolf := Vector2.INF
+var trees: PackedVector2Array = []
 const GUIDES := ["TRAIL", "ARROW", "BEACON"]
 const HELP := [
 	["CIRCLE FISH AND FINDS WITH YOUR NET.","FISH AND TREASURE HAVE SEPARATE NETS.","NET GETTING FULL? CALL HELP FOR 10 (H / Y).","TOO HEAVY AND NO HELP? CUT, OR YOU SINK.","SWIM TO THE TOP TO KEEP YOUR HAUL.","SELL, THEN BUY NETS, GEAR AND GUNS."],
 	["THE FIELD IS UP THE LANE BY YOUR HOUSE.","DIG, PLANT, WATER, THEN HARVEST (E / A).","Q / X CHANGES THE SEED IN YOUR HAND.","WATER DAILY. RAIN DOES IT FOR YOU.","SEEDS: SEED SHOP. REPAIRS: BLACKSMITH.","SELL OR KEEP YOUR CROPS IN THE BARN."],
-	["YOUR PEN IS UP THE LANE BY YOUR HOUSE.","FEED DAILY, THEN COLLECT MILK AND EGGS.","BEES NEED FLOWERS. HONEY TAKES 2 DAYS.","ANIMALS AND FEED: THE ANIMAL DEALER.","GROWN PIGS GO TO THE BUTCHER.","SELL OR KEEP PRODUCE IN THE BARN."]]
+	["YOUR PENS ARE UP THE LANE BY YOUR HOUSE.","FEED DAILY, THEN COLLECT MILK AND EGGS.","BEES NEED FLOWERS. HONEY TAKES 2 DAYS.","ANIMALS AND FEED: THE ANIMAL DEALER.","GROWN PIGS GO TO THE BUTCHER.","SELL OR KEEP PRODUCE IN THE BARN."],
+	["THE FORESTS LIE BEHIND THE BACK ROAD.","STAND BY A TREE AND PRESS X TO CUT IT.","CARRY 2 LOGS. A WAGON CARRIES 10.","A HORSE PULLS 15, 25 OR 40.","SELL LOGS AT THE WOOD MILL.","WOLVES! RUN TO THE ROAD OR SWING AT THEM."]]
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -65,20 +75,22 @@ func farm_file(n: int) -> String: return "user://farm.json" if n == 1 else "user
 func new_farm() -> void:
 	var plots: Array = []
 	for i in PLOTS: plots.append({"owned": false, "soil": 0, "crop": "", "age": 0.0, "wet": false, "fert": false})
-	f = {"paths": [], "day": 1, "barn": {}, "plots": plots, "seeds": {}, "fert": 0, "tools": {"hoe": 30, "can": 40, "sickle": 30, "hammer": 10},
-		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0},
-		"owed": 0, "arrow": 0, "feed": 0, "earned": {"farmer": 0, "rancher": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": ""}
+	f = {"paths": [], "day": 1, "barn": {}, "plots": plots, "seeds": {}, "fert": 0, "tools": {"hoe": 30, "can": 40, "sickle": 30, "hammer": 10, "axe": 40},
+		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0},
+		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": ""}
 
 func load_farm() -> void:
 	if testing() or not FileAccess.file_exists(farm_file(slot)): return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(farm_file(slot)))
 	if d is Dictionary:
 		for k in d:
-			if f.has(k): f[k] = d[k]
+			if not f.has(k): continue
+			if f[k] is Dictionary: f[k].merge(d[k], true)
+			else: f[k] = d[k]
 	f.day = int(f.day)
 	f.guide = int(f.guide)
 	f.arrow = int(f.arrow)
-	f.feed = int(f.feed)
+	for k in ["feed", "horse_feed", "logs", "wagon", "horse", "horse_fed"]: f[k] = int(f[k])
 
 func write_save() -> void:
 	if testing(): return
@@ -119,7 +131,7 @@ func clock_text() -> String:
 # a day runs from 06:00 to 06:00
 func new_day() -> void:
 	f.day = int(f.day) + 1
-	f.sold = {"fisher": 0, "farmer": 0, "rancher": 0}
+	f.sold = {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0}
 	var rain := season() == 1
 	for p in f.plots:
 		if p.crop != "":
@@ -155,8 +167,10 @@ func progress(p: String) -> float:
 		parts = [save.level / 5.0, save.aqua.size() / 8.0, ups / 37.0]
 	elif p == "farmer":
 		var worn := 0
-		for k in f.tools: worn += 1 if f.tools[k] > 0 else 0
+		for k in ["hoe", "can", "sickle", "hammer"]: worn += 1 if f.tools[k] > 0 else 0
 		parts = [f.grown.size() / 4.0, f.earned.farmer / 3000.0, worn / 4.0 * minf(1.0, f.grown.size() / 2.0)]
+	elif p == "woodcutter":
+		parts = [f.wagon / 3.0, f.earned.woodcutter / 3000.0, horse_level() / 3.0]
 	else:
 		parts = [f.kept.size() / 5.0, f.earned.rancher / 3000.0, float(f.cheesemaker)]
 	return (minf(1, parts[0]) + minf(1, parts[1]) + minf(1, parts[2])) / 3.0
@@ -235,12 +249,29 @@ func plot_here() -> int:
 		if plot_rect(i).grow(3).has_point(hpos): return i
 	return -1
 
+func in_forest(p: Vector2) -> bool: return FORESTS.any(func(r_): return r_.has_point(p))
+
+func alive(i: int) -> bool: return f.day - int(f.chopped.get(str(i), -9)) >= 2   # trees grow back
+
 func walkable(p: Vector2) -> bool:
+	var on_bridge := BRIDGE.has_point(hpos)
+	if BRIDGE.has_point(p):
+		if not on_bridge: under = hpos.x < BRIDGE.position.x or hpos.x >= BRIDGE.end.x
+		return true
+	if on_bridge:   # under it you stay on the road, on it you stay on the lane
+		if under and (p.y < BRIDGE.position.y or p.y >= BRIDGE.end.y): return false
+		if not under and (p.x < BRIDGE.position.x or p.x >= BRIDGE.end.x): return false
 	if p.y < 40:
 		if Rect2(776, -12, 24, 60).has_point(p): return true          # the lane
-		if Rect2(BARN_DOOR.x - 40, BARN_DOOR.y - 50, 108, 46).has_point(p): return false
-		if Rect2(596, -184, 410, 180).has_point(p): return true
-		if p.y < 0: return false
+		if in_forest(p):
+			for i in trees.size():
+				if Rect2(trees[i] - Vector2(5, 6), Vector2(10, 8)).has_point(p) and alive(i): return false
+			return true
+		if Rect2(BARN_DOOR.x - 42, BARN_DOOR.y - 44, 110, 46).has_point(p): return false
+		for pen in PENS.values():
+			if pen.has_point(p): return false
+		if Rect2(596, -244, 410, 240).has_point(p): return true
+		if p.y < 8: return false
 	return super.walkable(p)
 
 func seed_name() -> String: return CROPS.keys()[seed_sel]
@@ -266,17 +297,31 @@ func field_action() -> String:
 	if not p.fert and int(f.fert) > 0: return "FERTILISE (%d)" % f.fert
 	return ""
 
+func tree_near() -> int:
+	if not has_path("woodcutter") or not in_forest(hpos): return -1
+	for i in trees.size():
+		if trees[i].distance_to(hpos) < 20 and alive(i): return i
+	return -1
+
 func farm_action() -> String:
-	if hpos.y >= 0: return ""
+	if wolf != Vector2.INF and wolf.distance_to(hpos) < 34 and has_path("woodcutter"): return "SWING AXE (X)"
+	if hpos.y >= 8: return ""
+	if tree_near() >= 0: return "CUTTING..." if chop > 0 else "CUT TREE (X)"
 	if field_action() != "": return field_action()
-	if PEN.grow(14).has_point(hpos): return "LOOK AFTER ANIMALS"
+	if PENS.values().any(func(pen): return pen.grow(12).has_point(hpos)): return "LOOK AFTER ANIMALS"
 	if hpos.distance_to(BARN_DOOR) < 30: return "OPEN THE BARN"
 	return ""
 
 func interact() -> void:
-	if hpos.y >= 0: return super.interact()
 	var what := farm_action()
-	if what == "": return
+	if what == "":
+		if hpos.y >= 8: super.interact()
+		return
+	if what.begins_with("SWING"):
+		wolf = Vector2.INF
+		play("snap")
+		return say("THE WOLF RUNS OFF.")
+	if what.begins_with("CUT"): return start_chop()
 	if what.begins_with("LOOK"): return set_state("ranch")
 	if what.begins_with("OPEN"): return set_state("barn")
 	var p: Dictionary = f.plots[plot_here()]
@@ -415,6 +460,120 @@ func deliver() -> void:
 	play("win")
 	write_save()
 
+# ---------- wood ----------
+func horse_level() -> int: return 0 if int(f.horse) == 0 else mini(3, 1 + int(f.horse_fed) / 10)
+
+func log_room() -> int:
+	if int(f.wagon) == 0: return 2
+	if int(f.horse) == 0: return 10
+	return [15, 25, 40][mini(int(f.wagon), horse_level()) - 1]
+
+func start_chop() -> void:
+	if chop > 0 or tree_near() < 0: return
+	if int(f.logs) >= log_room(): return say("YOU CANNOT CARRY MORE. SELL AT THE MILL.")
+	if not wear("axe"): return
+	chop = 1.2
+	chop_tree = tree_near()
+	play("click")
+
+func fell() -> void:
+	f.chopped[str(chop_tree)] = int(f.day)
+	f.logs = mini(log_room(), int(f.logs) + 2)
+	say("TIMBER! LOGS %d/%d" % [f.logs, log_room()])
+	play("win")
+	write_save()
+
+func sell_logs() -> void:
+	if int(f.logs) == 0: return say("YOU HAVE NO LOGS.")
+	var n := mini(int(f.logs), maxi(0, CAP - int(f.sold.woodcutter)) / LOG_PRICE)
+	if n == 0: return say("THE MILL HAS ENOUGH FOR TODAY.")
+	f.logs = int(f.logs) - n
+	f.sold.woodcutter = int(f.sold.woodcutter) + n * LOG_PRICE
+	f.earned.woodcutter = int(f.earned.woodcutter) + n * LOG_PRICE
+	save.coins += n * LOG_PRICE
+	say("SOLD %d LOGS FOR %d." % [n, n * LOG_PRICE])
+	play("coin")
+	write_save()
+
+func feed_horse() -> void:
+	if int(f.horse) == 0 or int(f.horse_feed) <= 0: return
+	f.horse_feed = int(f.horse_feed) - 1
+	f.horse_fed = int(f.horse_fed) + 1
+	say("YOUR HORSE IS LEVEL %d." % horse_level())
+	play("click")
+	write_save()
+
+# ---------- night, wolves and waking up ----------
+func asleep() -> bool: return save.clock >= 23.0 / 24 or save.clock < 0.25
+
+func enter(i: int) -> void:
+	if asleep() and SPOTS[i][2] != 7: return say("THEY ARE ASLEEP. COME BACK AFTER 06:00.")
+	super.enter(i)
+
+func home_of(p: Vector2) -> Vector2:
+	var best := Vector2.ZERO
+	var far := 1e9
+	for s in SPOTS:
+		if s[2] != -1 and p.distance_to(s[0]) < far:
+			far = p.distance_to(s[0])
+			best = s[0] + Vector2(0, 4)
+	return best
+
+func hub_step(dt: float) -> void:
+	if asleep():   # everyone heads for the nearest door
+		var awake := Rect2(hub_cam(), Vector2(W, H)).grow(24)
+		for w in walkers:
+			w.wait = 9.0
+			w.v = Vector2.ZERO
+			if w.get("gone", false): continue
+			var door_at := home_of(w.p)
+			if not awake.has_point(w.p) or w.p.distance_to(door_at) < 3:
+				w.p = door_at
+				w.gone = true
+			else: w.p = w.p.move_toward(door_at, 30 * dt)
+	else:
+		for w in walkers:
+			if w.get("gone", false):
+				w.gone = false
+				w.p.y += 40
+				w.wait = 0.5
+	super.hub_step(dt)
+
+func forest_step(dt: float) -> void:
+	if chop > 0:
+		chop -= dt
+		if input_dir().length() > 0.2: chop = -1.0
+		elif chop <= 0: fell()
+	if not in_forest(hpos):
+		wolf = Vector2.INF
+		return
+	if wolf == Vector2.INF:
+		if randf() < dt * (0.09 if night() > 0.5 else 0.008):
+			wolf = hpos + Vector2.from_angle(randf() * TAU) * 130
+			say("A WOLF! GET TO THE ROAD OR SWING YOUR AXE.")
+			play("bad")
+		return
+	wolf = wolf.move_toward(hpos, 44 * dt)
+	if wolf.distance_to(hpos) < 8: mauled()
+
+func mauled() -> void:
+	wolf = Vector2.INF
+	chop = -1.0
+	f.logs = 0
+	died = true
+	rumble(1.0, 1.0, 0.6)
+	play("bad")
+	write_save()
+	set_state("shore")
+
+func start_dive() -> void:
+	died = false
+	super.start_dive()
+
+func fail(why: String) -> void:
+	if save.tut < 0: died = true
+	super.fail(why)
+
 # ---------- the four farm shops ----------
 func use_room() -> void:
 	var id: int = SPOTS[room][2]
@@ -429,7 +588,15 @@ func store_items() -> Array:
 	if store_tab == 0 and has_path("farmer"):
 		for c in CROPS: list.append(["%s SEEDS X3 (%d)" % [c.to_upper(), f.seeds.get(c, 0)], CROPS[c][0] * 3, func(): f.seeds[c] = int(f.seeds.get(c, 0)) + 3])
 		list.append(["FERTILISER X5 (%d)" % f.fert, 30, func(): f.fert = int(f.fert) + 5])
-	elif store_tab == 1 and has_path("rancher"):
+	if store_tab == 1 and has_path("woodcutter"):
+		list.append(["HORSE" + (" - OWNED" if f.horse else ""), 250, func():
+			if f.horse: return false
+			f.horse = 1])
+		list.append(["HORSE FEED X10 (%d)" % f.horse_feed, 30, func(): f.horse_feed = int(f.horse_feed) + 10])
+	if store_tab == 4 and has_path("woodcutter") and int(f.wagon) < 3:
+		list.append(["WAGON LEVEL %d" % (int(f.wagon) + 1), [150, 300, 500][int(f.wagon)], func(): f.wagon = int(f.wagon) + 1])
+	if store_tab == 5 and has_path("woodcutter"): list.append(["SELL %d LOGS" % f.logs, 0, sell_logs])
+	if store_tab == 1 and has_path("rancher"):
 		list.append(["ANIMAL FEED X10 (%d)" % f.feed, 25, func(): f.feed = int(f.feed) + 10])
 		for a in ANIMALS:
 			list.append(["%s (%d)" % [a.to_upper() if a != "hive" else "BEES + QUEEN", f.animals.filter(func(x): return x.kind == a).size()], ANIMALS[a][0],
@@ -444,8 +611,10 @@ func store_items() -> Array:
 		list.append(["CHEESE MAKER" + (" - OWNED" if f.cheesemaker else ""), 500, func():
 			if f.cheesemaker: return false
 			f.cheesemaker = 1])
-	elif store_tab == 2 and has_path("farmer"):
-		for k in f.tools: list.append(["REPAIR %s (%d LEFT)" % [k.to_upper(), f.tools[k]], 20, func(): f.tools[k] = 40 if k == "can" else 30])
+	elif store_tab == 2:
+		for k in f.tools:
+			if not has_path("woodcutter" if k == "axe" else "farmer"): continue
+			list.append(["REPAIR %s (%d LEFT)" % [k.to_upper(), f.tools[k]], 20, func(): f.tools[k] = 40 if k in ["can", "axe"] else 30])
 	elif store_tab == 3 and has_path("rancher"):
 		list.append(["MEAT ROOM" + (" - OWNED" if f.butchery else ""), 200, func():
 			if f.butchery: return false
@@ -482,9 +651,15 @@ func steps() -> Array:
 			["BUY SEEDS AT THE SEED SHOP.", door(12), func(): return state == "store" and store_tab == 0],
 			["WORN TOOLS ARE FIXED BY THE BLACKSMITH.", door(14), func(): return state == "store" and store_tab == 2],
 			sleep_step]
+	if f.career == "woodcutter":
+		return [["THE FOREST IS BEHIND THE BACK ROAD. GO IN.", Vector2(300, -40), func(): return in_forest(hpos)],
+			["STAND BY A TREE AND PRESS X TO CUT IT.", Vector2(300, -40), func(): return int(f.logs) > 0],
+			["TAKE YOUR LOGS TO THE WOOD MILL.", door(17), func(): return state == "store" and store_tab == 5],
+			["THE CARPENTER BUILDS WAGONS.", door(16), func(): return state == "store" and store_tab == 4],
+			sleep_step]
 	if f.career == "rancher":
 		return [["YOUR PEN IS UP THE LANE BESIDE YOUR HOUSE.", FARM_GATE, func(): return hpos.y < 0],
-			["WALK TO THE PEN. FEED AND COLLECT THERE.", PEN.get_center(), func(): return state == "ranch"],
+			["WALK TO A PEN. FEED AND COLLECT THERE.", Vector2(876, -110), func(): return state == "ranch"],
 			["THE BARN KEEPS YOUR PRODUCE. SELL OR KEEP.", BARN_DOOR, func(): return state == "barn"],
 			["THE ANIMAL DEALER SELLS COWS, BEES AND MORE.", door(13), func(): return state == "store" and store_tab == 1],
 			["THE BUTCHER HANDLES GROWN PIGS.", door(15), func(): return state == "store" and store_tab == 3],
@@ -511,6 +686,13 @@ func guide_step() -> void:
 
 # ---------- loop, menu and drawing ----------
 func set_state(s: String) -> void:
+	if s == "shore" and died:
+		died = false
+		chop = -1.0
+		super.set_state("shore")
+		super.enter(8)
+		ipos = Vector2(110, 110)
+		return say("YOU WAKE UP IN YOUR OWN BED.")
 	if s == "shore" and f.paths.is_empty(): s = "paths"
 	doomed = 0
 	super.set_state(s)
@@ -520,12 +702,17 @@ func _process(delta: float) -> void:
 	if last_clock < 0.25 and save.clock >= 0.25 and save.clock - last_clock < 0.2: new_day()
 	last_clock = save.clock
 	if not state in ["menu", "saves"]: guide_step()
+	if state == "shore": forest_step(delta)
 	var o := offer()
 	if o != "" and not o in f.told and state == "shore":
 		f.told.append(o)
-		say({"fisher": "A NEIGHBOUR: MY OLD BOAT IS JUST SITTING THERE...", "farmer": "A NEIGHBOUR: MY FIELD IS GOING TO WEEDS, IF YOU EVER WANT IT.", "rancher": "A NEIGHBOUR: MY BARN STANDS EMPTY THESE DAYS..."}[o])
+		say({"fisher": "A NEIGHBOUR: MY OLD BOAT IS JUST SITTING THERE...", "farmer": "A NEIGHBOUR: MY FIELD IS GOING TO WEEDS, IF YOU EVER WANT IT.", "rancher": "A NEIGHBOUR: MY BARN STANDS EMPTY THESE DAYS...", "woodcutter": "A NEIGHBOUR: THE MILL IS CRYING OUT FOR LOGS..."}[o])
 
 func farm_art() -> void:
+	for row in 8:
+		for col in 44:
+			var at := Vector2(28 + col * 34 + (row % 2) * 16 + (col * 7) % 9, -222 + row * 30 + (col * 13) % 9)
+			if FORESTS.any(func(r_): return r_.grow(-10).has_point(at)): trees.append(at)
 	tex.cow = sprite([".......ww.....", "..wwwwwwkww...", ".wkkwwwwwwpp..", "wwkkwwkkwwwk..", "wwwwwwkkwww...", ".wwwwwwwww....", ".k.k....k.k..."], {"w": "f0ece0", "k": "282430", "p": "f0a0a0"})
 	tex.goat = sprite(["........h.h..", ".......ggg...", "..gggggggkg..", ".gggggggggg..", ".gggggggg....", "..k.k..k.k..."], {"g": "c8c0b0", "k": "383038", "h": "807060"})
 	tex.pig = sprite([".........pp..", "..ppppppppkp.", ".ppppppppppqq", ".pppppppppp..", "..q.q...q.q.."], {"p": "f0a0a8", "q": "c87880", "k": "301820"})
@@ -536,19 +723,20 @@ func farm_art() -> void:
 func draw_ground(cam_at: Vector2) -> void:
 	super.draw_ground(cam_at)
 	var grass := Color(["4c8c48", "3c7450", "b8c8d0"][season()])
-	draw_rect(Rect2(cam_at.x, -200, W, 200), grass.darkened(0.45))
-	for road in [Rect2(0, 8, 576, 20), Rect2(1028, 8, TOWN_W - 1028, 20)]:
-		if not view_rect(cam_at).intersects(road): continue
-		draw_rect(road, Color("9c8468"))
-		for x in range(int(road.position.x), int(road.end.x), 9):
-			draw_rect(Rect2(x, 11 + (x % 3) * 4, 5, 3), Color("c0a884"))
-	draw_rect(Rect2(590, -190, 424, 190), grass)
-	for i in 260:
-		draw_rect(Rect2(594 + (i * 73) % 414, -186 + (i * 41) % 182, 1, 3), grass.darkened(0.25))
+	draw_rect(Rect2(cam_at.x, -270, W, 270), grass.darkened(0.45))
+	for wood in FORESTS:
+		var part: Rect2 = wood.intersection(view_rect(cam_at))
+		if part.has_area(): draw_rect(part, grass.darkened(0.25))
+	draw_rect(Rect2(590, -246, 424, 246), grass)
+	for i in 320:
+		draw_rect(Rect2(594 + (i * 73) % 414, -242 + (i * 41) % 236, 1, 3), grass.darkened(0.25))
+	draw_rect(Rect2(0, 8, TOWN_W, 20), Color("9c8468"))
+	for x in range(int(cam_at.x / 9) * 9, int(cam_at.x) + W + 9, 9):
+		draw_rect(Rect2(x, 11 + (x % 3) * 4, 5, 3), Color("c0a884"))
 	draw_rect(Rect2(776, -12, 24, 140), Color("8a7460"))
 	for y in range(-12, 126, 8): draw_rect(Rect2(778 + (y / 8 % 2) * 4, y, 16, 6), Color("c0a078"))
 	for x in range(592, 1012, 22):
-		for y in [-190, -4]:
+		for y in [-246, -4]:
 			if y == -4 and x > 752 and x < 806: continue
 			draw_rect(Rect2(x, y - 8, 4, 12), Color("6b3f22"))
 			draw_rect(Rect2(x, y - 5, 22, 2), Color("8a5a30"))
@@ -570,70 +758,188 @@ func draw_ground(cam_at: Vector2) -> void:
 				draw_rect(Rect2(at - Vector2(1, 6 * grow), Vector2(2, 6 * grow)), Color("2c6c30"))
 				draw_circle(at - Vector2(0, 6 * grow), 1.5 + 2.5 * grow, Color(CROPS[p.crop][3]) if ripe(p) else Color("58a848"))
 			if p.fert: draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(3, 3)), Color("f8e858"))
-	draw_rect(PEN.grow(2), Color("8a5a30"), false, 2)
-	for i in mini(f.animals.size(), 28):
+	for pen in PENS.values():
+		draw_rect(pen, Color("8c7048"))
+		draw_rect(pen, Color("6b3f22"), false, 2)
+		for y in [pen.position.y - 4, pen.end.y - 4]: draw_rect(Rect2(pen.position.x, y, pen.size.x, 2), Color("a87038"))
+		for x in range(int(pen.position.x), int(pen.end.x) + 1, 16):
+			for y in [pen.position.y, pen.end.y]: draw_rect(Rect2(x - 1, y - 7, 3, 9), Color("5a3420"))
+	var seen := {}
+	for i in f.animals.size():
 		var a: Dictionary = f.animals[i]
+		var n: int = seen.get(a.kind, 0)
+		seen[a.kind] = n + 1
+		if n >= 8: continue
 		var tx: Texture2D = tex[a.kind]
-		var wander := Vector2(sin(t * 0.5 + i * 2.1) * 6, cos(t * 0.4 + i) * 3) if a.kind != "hive" else Vector2.ZERO
-		var at := PEN.position + Vector2(14 + (i % 7) * 19, 16 + (i / 7) * 20) + wander
+		var wander := Vector2(sin(t * 0.5 + i * 2.1) * 4, cos(t * 0.4 + i) * 2) if a.kind != "hive" else Vector2.ZERO
+		var at: Vector2 = PENS[a.kind].position + Vector2(12 + (n % 4) * 19, 10 + (n / 4) * 15) + wander
 		draw_texture(tx, (at - tx.get_size() / 2).round())
 		if a.kind == "hive":
 			draw_rect(Rect2(at + Vector2(-7, 7), Vector2(14, 2)), INK)
 			draw_rect(Rect2(at + Vector2(-7, 7), Vector2(14 * minf(1.0, int(a.days) / 2.0), 2)), Color("ffc820"))
 		elif not a.fed: draw_rect(Rect2(at + Vector2(7, -9), Vector2(2, 5)), Color("ff5050"))
-	for i in mini(int(f.flowers), 14):
-		draw_circle(Vector2(PEN.position.x + 6 + i * 10, PEN.end.y + 8), 2.5, Color("f86890") if i % 2 else Color("f8e858"))
-	draw_barn(BARN_DOOR)
+	for i in mini(int(f.flowers), 8):
+		draw_circle(Vector2(922 + i * 10, -124), 2.5, Color("f86890") if i % 2 else Color("f8e858"))
+
+var fade := 1.0
+
+func tint(code: String) -> Color: return Color(Color(code), fade)
+
+func town_extras(list: Array) -> void:
+	var behind := state == "shore" and Rect2(BARN_DOOR.x - 46, BARN_DOOR.y - 84, 116, 40).has_point(hpos)
+	list.append([BARN_DOOR.y, "call", BARN_DOOR, func():
+		fade = 0.45 if behind else 1.0
+		draw_barn(BARN_DOOR)])
+	var over := not (under and BRIDGE.has_point(hpos)) and Rect2(774, -18, 28, 68).has_point(hpos)
+	list.append([-999.0 if over else 31.0, "call", BRIDGE.get_center(), draw_bridge])
+	for i in trees.size():
+		var p: Vector2 = trees[i]
+		var up := alive(i)
+		list.append([p.y, "call", p, func():
+			if up: image_at("tree", p + Vector2(sin(t * 40) * 1.5 if chop > 0 and chop_tree == i else 0.0, 4))
+			else:
+				draw_rect(Rect2(p + Vector2(-5, -4), Vector2(10, 7)), INK)
+				draw_rect(Rect2(p + Vector2(-4, -3), Vector2(8, 5)), Color("8a5a30"))
+				draw_rect(Rect2(p + Vector2(-2, -3), Vector2(4, 2)), Color("d8a868"))])
+	if state == "shore" and has_path("woodcutter"):
+		var back_of: Vector2 = -{"left": Vector2.LEFT, "right": Vector2.RIGHT, "up": Vector2.UP, "down": Vector2.DOWN}[hdir]
+		var cart := hpos + back_of * 18
+		var steed := hpos - back_of * 16
+		if int(f.wagon) > 0:
+			list.append([cart.y, "call", cart, draw_wagon.bind(cart)])
+			if int(f.horse) > 0: list.append([steed.y, "call", steed, draw_horse.bind(steed)])
+		elif int(f.logs) > 0: list.append([hpos.y + 1, "call", hpos, draw_logs.bind(hpos + Vector2(0, -20), int(f.logs))])
+	if wolf != Vector2.INF: list.append([wolf.y, "call", wolf, draw_wolf])
+
+func draw_logs(at: Vector2, n: int) -> void:
+	for i in mini(n, 9):
+		var p := at + Vector2(-8 + (i % 3) * 6, -(i / 3) * 4)
+		draw_rect(Rect2(p, Vector2(9, 4)), INK)
+		draw_rect(Rect2(p + Vector2(1, 1), Vector2(7, 2)), Color("a87038"))
+		draw_rect(Rect2(p + Vector2(7, 1), Vector2(2, 2)), Color("e8c080"))
+
+func draw_wagon(at: Vector2) -> void:
+	draw_rect(Rect2(at + Vector2(-12, -10), Vector2(24, 9)), INK)
+	draw_rect(Rect2(at + Vector2(-11, -9), Vector2(22, 7)), Color(["9a5c34", "b07838", "8890a4"][int(f.wagon) - 1]))
+	draw_logs(at + Vector2(0, -12), ceili(f.logs * 9.0 / log_room()))
+	for x in [-8, 8]:
+		draw_circle(at + Vector2(x, 0), 4, INK)
+		draw_circle(at + Vector2(x, 0), 1.5, Color("c89060"))
+
+func draw_horse(at: Vector2) -> void:
+	var left := hdir == "left"
+	var hop := absf(sin(hstep * 9)) * 2
+	var body := Color("8c5430")
+	for x in [-7, -3, 3, 7]: draw_rect(Rect2(at + Vector2(x, -5), Vector2(2, 6)), INK)
+	draw_rect(Rect2(at + Vector2(-10, -13 - hop), Vector2(20, 9)), INK)
+	draw_rect(Rect2(at + Vector2(-9, -12 - hop), Vector2(18, 7)), body)
+	var head := -13.0 if left else 7.0
+	draw_rect(Rect2(at + Vector2(head, -21 - hop), Vector2(7, 11)), INK)
+	draw_rect(Rect2(at + Vector2(head + 1, -20 - hop), Vector2(5, 9)), body)
+	draw_rect(Rect2(at + Vector2(head + (1 if left else 4), -18 - hop), Vector2(1, 1)), INK)
+	draw_rect(Rect2(at + Vector2(-2 if left else -3, -16 - hop), Vector2(5, 4)), Color("3c2010"))
+
+func draw_wolf() -> void:
+	var at := wolf.round()
+	var side := 1.0 if hpos.x > at.x else -1.0
+	for x in [-6, -2, 2, 6]: draw_rect(Rect2(at + Vector2(x, -4 + absf(sin(t * 12 + x)) * 1.5), Vector2(2, 5)), INK)
+	draw_rect(Rect2(at + Vector2(-9, -11), Vector2(18, 8)), INK)
+	draw_rect(Rect2(at + Vector2(-8, -10), Vector2(16, 6)), Color("70707c"))
+	draw_rect(Rect2(at + Vector2(side * 10 - 4, -15), Vector2(8, 8)), INK)
+	draw_rect(Rect2(at + Vector2(side * 10 - 3, -14), Vector2(6, 6)), Color("70707c"))
+	draw_rect(Rect2(at + Vector2(side * 11, -12), Vector2(2, 2)), Color("ffd030"))
+
+# a stone bridge: walk over it along the lane, or under it along the back road
+func draw_bridge() -> void:
+	var see := 0.5 if under and BRIDGE.has_point(hpos) else 1.0
+	for side in [-1, 1]:   # shadow of the arch on the road at both mouths
+		for k in 3: draw_rect(Rect2((770 - (k + 1) * 3) if side < 0 else (806 + k * 3), 8, 3, 20), Color(0, 0, 0, 0.45 - k * 0.13))
+	draw_rect(Rect2(772, -6, 32, 44), Color(Color("a89880"), see))
+	for y in range(-4, 36, 7):
+		for x in range(774 + absi(y / 7) % 2 * 4, 798, 9): draw_rect(Rect2(x, y, 7, 5), Color(Color("c4b49c"), see))
+	for x in [768, 802]:   # thick parapets with posts
+		draw_rect(Rect2(x, -8, 6, 46), Color(Color("181020"), see))
+		draw_rect(Rect2(x + 1, -7, 4, 44), Color(Color("948c98"), see))
+		draw_rect(Rect2(x + 1, -7, 2, 44), Color(Color("d0c8d4"), see))
+		for y in [-12, 12, 34]:
+			draw_rect(Rect2(x - 1, y, 8, 7), Color(Color("181020"), see))
+			draw_rect(Rect2(x, y + 1, 6, 5), Color(Color("b0a8b4"), see))
+
+# windows left open at night, and fireflies
+func night_life() -> void:
+	var dark := night()
+	if dark < 0.55: return
+	var at := hub_cam()
+	for i in SPOTS.size():
+		var door_at: Vector2 = SPOTS[i][0]
+		if SPOTS[i][2] == -1 or not view_rect(at).has_point(door_at): continue
+		var home: bool = SPOTS[i][2] == 7
+		var tx: Texture2D = tex["cabin" if home else "house%d" % i]
+		var corner: Vector2 = door_at + Vector2(0 if home else 6, 0) - Vector2(tx.get_width() / 2.0, tx.get_height()) - at
+		var win := Rect2(corner + Vector2([18, 58][i % 2] if home else [12, 53][i % 2], 54), Vector2(11, 11))
+		hud.draw_rect(win, Color("ffd870"))
+		hud.draw_rect(Rect2(win.position + Vector2(5, 0), Vector2(1, 11)), Color("5a3420"))
+		var from := win.position + Vector2(5, 11)
+		var floor_y := door_at.y - at.y + 44
+		hud.draw_colored_polygon(PackedVector2Array([from + Vector2(-5, 0), from + Vector2(5, 0), Vector2(from.x + 24, floor_y), Vector2(from.x - 24, floor_y)]), Color(1.0, 0.82, 0.4, 0.2 * dark))
+		hud.draw_circle(win.get_center(), 11, Color(1.0, 0.85, 0.45, 0.18 * dark))
+	for i in 130:
+		var base := Vector2((i * 137) % TOWN_W, -230 + (i * 89) % 520)
+		var p := base + Vector2(sin(t * 0.7 + i) * 14, cos(t * 0.9 + i * 2) * 9) - at
+		if not Rect2(0, 0, W, H).has_point(p): continue
+		var glow := 0.5 + 0.5 * sin(t * 3 + i * 1.7)
+		hud.draw_circle(p, 3, Color(0.8, 1.0, 0.4, 0.22 * glow))
+		hud.draw_rect(Rect2(p, Vector2.ONE), Color(0.9, 1.0, 0.5, glow))
 
 func draw_barn(b: Vector2) -> void:
 	# silo
-	draw_rect(Rect2(b + Vector2(43, -56), Vector2(24, 56)), INK)
-	draw_rect(Rect2(b + Vector2(44, -55), Vector2(22, 54)), Color("b8b0b8"))
-	draw_rect(Rect2(b + Vector2(47, -55), Vector2(4, 54)), Color("dcd4dc"))
-	for y in [-44, -30, -16]: draw_rect(Rect2(b + Vector2(44, y), Vector2(22, 2)), Color("787080"))
-	draw_circle(b + Vector2(55, -55), 12, INK)
-	draw_circle(b + Vector2(55, -55), 11, Color("8c3830"))
+	draw_rect(Rect2(b + Vector2(43, -56), Vector2(24, 56)), tint("181020"))
+	draw_rect(Rect2(b + Vector2(44, -55), Vector2(22, 54)), tint("b8b0b8"))
+	draw_rect(Rect2(b + Vector2(47, -55), Vector2(4, 54)), tint("dcd4dc"))
+	for y in [-44, -30, -16]: draw_rect(Rect2(b + Vector2(44, y), Vector2(22, 2)), tint("787080"))
+	draw_circle(b + Vector2(55, -55), 12, tint("181020"))
+	draw_circle(b + Vector2(55, -55), 11, tint("8c3830"))
 	# stone footing and plank walls
-	draw_rect(Rect2(b + Vector2(-41, -39), Vector2(82, 40)), INK)
-	draw_rect(Rect2(b + Vector2(-40, -38), Vector2(80, 32)), Color("b0403a"))
-	for x in range(-36, 40, 6): draw_rect(Rect2(b + Vector2(x, -38), Vector2(1, 32)), Color("8c2c2c"))
-	draw_rect(Rect2(b + Vector2(-40, -7), Vector2(80, 7)), Color("908890"))
-	for x in range(-40, 40, 10): draw_rect(Rect2(b + Vector2(x, -7), Vector2(1, 7)), Color("605860"))
-	for x in [-40, 37]: draw_rect(Rect2(b + Vector2(x, -38), Vector2(3, 32)), Color("f0e8d8"))
+	draw_rect(Rect2(b + Vector2(-41, -39), Vector2(82, 40)), tint("181020"))
+	draw_rect(Rect2(b + Vector2(-40, -38), Vector2(80, 32)), tint("b0403a"))
+	for x in range(-36, 40, 6): draw_rect(Rect2(b + Vector2(x, -38), Vector2(1, 32)), tint("8c2c2c"))
+	draw_rect(Rect2(b + Vector2(-40, -7), Vector2(80, 7)), tint("908890"))
+	for x in range(-40, 40, 10): draw_rect(Rect2(b + Vector2(x, -7), Vector2(1, 7)), tint("605860"))
+	for x in [-40, 37]: draw_rect(Rect2(b + Vector2(x, -38), Vector2(3, 32)), tint("f0e8d8"))
 	# two-slope roof with shingles
 	var roof := PackedVector2Array([b + Vector2(-46, -36), b + Vector2(-32, -55), b + Vector2(0, -66), b + Vector2(32, -55), b + Vector2(46, -36)])
-	draw_colored_polygon(roof, Color("5c3830"))
-	for y in range(-58, -37, 5): draw_line(b + Vector2(-30 - (y + 58) * 0.7, y), b + Vector2(30 + (y + 58) * 0.7, y), Color("7c4c3c"), 1)
+	draw_colored_polygon(roof, tint("5c3830"))
+	for y in range(-58, -37, 5): draw_line(b + Vector2(-30 - (y + 58) * 0.7, y), b + Vector2(30 + (y + 58) * 0.7, y), tint("7c4c3c"), 1)
 	roof.append(roof[0])
-	draw_polyline(roof, Color("f0e8d8"), 2)
+	draw_polyline(roof, tint("f0e8d8"), 2)
 	# weather vane
-	draw_rect(Rect2(b + Vector2(0, -74), Vector2(1, 8)), INK)
-	draw_rect(Rect2(b + Vector2(-4, -74), Vector2(9, 2)), Color("ffd850"))
+	draw_rect(Rect2(b + Vector2(0, -74), Vector2(1, 8)), tint("181020"))
+	draw_rect(Rect2(b + Vector2(-4, -74), Vector2(9, 2)), tint("ffd850"))
 	# hay loft
-	draw_rect(Rect2(b + Vector2(-9, -51), Vector2(18, 13)), Color("f0e8d8"))
-	draw_rect(Rect2(b + Vector2(-7, -49), Vector2(14, 10)), Color("382018"))
-	draw_rect(Rect2(b + Vector2(-7, -44), Vector2(14, 5)), Color("e8c050"))
+	draw_rect(Rect2(b + Vector2(-9, -51), Vector2(18, 13)), tint("f0e8d8"))
+	draw_rect(Rect2(b + Vector2(-7, -49), Vector2(14, 10)), tint("382018"))
+	draw_rect(Rect2(b + Vector2(-7, -44), Vector2(14, 5)), tint("e8c050"))
 	# big double doors with white braces
-	draw_rect(Rect2(b + Vector2(-17, -28), Vector2(34, 28)), Color("f0e8d8"))
+	draw_rect(Rect2(b + Vector2(-17, -28), Vector2(34, 28)), tint("f0e8d8"))
 	for side in [-15, 1]:
 		var at := b + Vector2(side, -26)
-		draw_rect(Rect2(at, Vector2(14, 26)), Color("7c3428"))
-		draw_line(at, at + Vector2(14, 26), Color("f0e8d8"), 1)
-		draw_line(at + Vector2(14, 0), at + Vector2(0, 26), Color("f0e8d8"), 1)
+		draw_rect(Rect2(at, Vector2(14, 26)), tint("7c3428"))
+		draw_line(at, at + Vector2(14, 26), tint("f0e8d8"), 1)
+		draw_line(at + Vector2(14, 0), at + Vector2(0, 26), tint("f0e8d8"), 1)
 	# windows and hay bales
 	for x in [-33, 23]:
-		draw_rect(Rect2(b + Vector2(x, -28), Vector2(11, 11)), Color("f0e8d8"))
-		draw_rect(Rect2(b + Vector2(x + 2, -26), Vector2(7, 7)), Color("ffd870") if night() > 0.4 else Color("5878a0"))
+		draw_rect(Rect2(b + Vector2(x, -28), Vector2(11, 11)), tint("f0e8d8"))
+		draw_rect(Rect2(b + Vector2(x + 2, -26), Vector2(7, 7)), tint("ffd870") if night() > 0.4 else tint("5878a0"))
 	for at in [Vector2(-38, -9), Vector2(-28, -9), Vector2(-33, -17)]:
-		draw_rect(Rect2(b + at, Vector2(10, 9)), INK)
-		draw_rect(Rect2(b + at + Vector2(1, 1), Vector2(8, 7)), Color("e8c050"))
-		draw_rect(Rect2(b + at + Vector2(4, 1), Vector2(1, 7)), Color("a87830"))
+		draw_rect(Rect2(b + at, Vector2(10, 9)), tint("181020"))
+		draw_rect(Rect2(b + at + Vector2(1, 1), Vector2(8, 7)), tint("e8c050"))
+		draw_rect(Rect2(b + at + Vector2(4, 1), Vector2(1, 7)), tint("a87830"))
 
 # the farm sits on a terrace: stone face, stairs up the lane, rocks and lamps beside it
 func draw_hill(grass: Color) -> void:
-	for side in [Rect2(576, -2, 200, 20), Rect2(800, -2, 228, 20)]:
+	for side in [Rect2(576, -5, 196, 11), Rect2(804, -5, 224, 11)]:
 		draw_rect(side, Color("6c6470"))
-		for row in 3:
+		for row in 2:
 			for x in range(int(side.position.x) + (row % 2) * 6, int(side.end.x) - 8, 13):
 				draw_rect(Rect2(x, side.position.y + 1 + row * 6, 11, 5), Color("948c98") if (x + row) % 4 else Color("a8a0a8"))
 		draw_rect(Rect2(side.position, Vector2(side.size.x, 3)), grass.lightened(0.15))
@@ -641,15 +947,6 @@ func draw_hill(grass: Color) -> void:
 		for x in range(int(side.position.x) + 10, int(side.end.x) - 8, 46):
 			draw_circle(Vector2(x, side.end.y + 6), 6, grass.darkened(0.3))
 			draw_circle(Vector2(x + 7, side.end.y + 8), 4, Color("807884"))
-	for i in 7:                                                    # stairs
-		var y := -10 + i * 6
-		draw_rect(Rect2(772 - i, y, 32 + i * 2, 6), Color("b8aca0"))
-		draw_rect(Rect2(772 - i, y, 32 + i * 2, 2), Color("dcd0c0"))
-		draw_rect(Rect2(772 - i, y + 5, 32 + i * 2, 1), Color("6c6470"))
-	for x in [762, 808]:
-		for y in [-6, 30]:
-			draw_rect(Rect2(x, y - 4, 6, 14), Color("807884"))
-			draw_rect(Rect2(x - 1, y - 7, 8, 4), Color("ffd870") if night() > 0.4 else Color("c8c0c8"))
 	for y in [46, 72, 104]:
 		for x in [768, 804]:
 			draw_circle(Vector2(x, y), 5, grass.darkened(0.2))
@@ -682,6 +979,13 @@ func _draw() -> void:
 			for x in range(0, W, 12): draw_rect(Rect2(x, 0, 1, H), Color("4c1c1c"))
 			for x in [-2, 306]:
 				for y in [120, 146]: draw_rect(Rect2(x, y, 16, 24), Color("e8c050"))
+		return
+	if state in ["menu", "saves"] and f.career == "woodcutter":
+		draw_set_transform(Vector2.ZERO)
+		draw_rect(Rect2(0, 0, W, H), Color("7ec8e8"))
+		draw_rect(Rect2(0, 120, W, 60), Color("3c7444"))
+		for row in 3:
+			for i in 12: image_at("tree", Vector2(i * 30 + row * 13, 112 + row * 30))
 		return
 	if state in ["menu", "saves"] and f.career in ["farmer", "rancher"]:
 		draw_set_transform(Vector2.ZERO)
@@ -770,16 +1074,16 @@ func draw_screen() -> void:
 			var o := offer()
 			text("A NEW WAY OF LIFE" if adding else "HOW WILL YOU LIVE?", 160, 17, Color("ffd850"), 2, true)
 			var y := 40
-			for c in [["fisher", "FISHER - BOAT, NET, SPEARGUN", false], ["farmer", "FARMER - A FIELD AND SEEDS", false], ["rancher", "RANCHER - COWS AND HENS", false], ["rancher", "RANCHER - BEES AND FLOWERS", true]]:
+			for c in [["fisher", "FISHER - BOAT, NET, SPEARGUN", false], ["farmer", "FARMER - A FIELD AND SEEDS", false], ["rancher", "RANCHER - COWS AND HENS", false], ["rancher", "RANCHER - BEES AND FLOWERS", true], ["woodcutter", "WOODCUTTER - AN AXE AND THE FOREST", false]]:
 				if adding and c[0] != o: continue
 				btn(Rect2(50, y, 220, 20), c[1], func():
 					add_path(c[0], c[2])
 					set_state("shore"))
-				y += 26
+				y += 24
 			if adding: btn(Rect2(130, 148, 60, 14), "NOT NOW", func(): set_state("shore"))
 		"help":
 			panel(Rect2(10,6,300,168))
-			for i in 3: btn(Rect2(18 + i*96, 11, 92, 14), PATHS[i].to_upper(), func(): help_tab = i, help_tab == i)
+			for i in 4: btn(Rect2(16 + i*73, 11, 70, 14), PATHS[i].to_upper(), func(): help_tab = i, help_tab == i)
 			for i in HELP[help_tab].size(): text(HELP[help_tab][i], 160, 36 + i*13, Color.WHITE, 1, true)
 			text("A: CHOOSE    X / B: BACK    Y: THIS HELP", 160, 120, Color("a8c0e0"), 1, true)
 			btn(Rect2(92, 132, 136, 14), "GUIDE STYLE: " + GUIDES[f.arrow], next_guide)
@@ -808,7 +1112,9 @@ func draw_screen() -> void:
 					if have(item) <= 0: continue
 					btn(Rect2(14 + (row % 2) * 148, 26 + (row / 2) * 15, 144, 13), "SELL %s X%d $%d" % [item.to_upper(), have(item), VALUE[item]], sell.bind(item))
 					row += 1
-				if row == 0: text("THE BARN IS EMPTY.", 160, 60, Color.WHITE, 1, true)
+				if row == 0: text("NO PRODUCE YET.", 160, 60, Color.WHITE, 1, true)
+				text("ANIMAL FEED %d    HORSE FEED %d" % [f.feed, f.horse_feed], 160, 108, Color("e8c050"), 1, true)
+				if f.horse and f.horse_feed > 0: btn(Rect2(212, 131, 92, 14), "FEED HORSE", feed_horse)
 				var q: Dictionary = f.quest
 				if not q.is_empty():
 					text("%s WANTS %d %s. PAYS %d." % [BUYERS[int(q.who)], q.n, q.item.to_upper(), q.pay], 160, 122, Color("ffe060"), 1, true)
@@ -829,12 +1135,14 @@ func draw_screen() -> void:
 				text("TREASURE NET %d/%d" % [net_weight(false), capacity()], 4, 168, Color("ffd850"))
 				if load_weight() * 10 >= capacity() * 6: btn(Rect2(116, 160, 88, 14), "CALL HELP $10", call_help)
 			if state == "shore":
+				night_life()
 				clock_face()
 				minimap()
+				if has_path("woodcutter"): text("LOGS %d/%d" % [f.logs, log_room()], 41, 49, Color("e8c080"), 1, true)
 				var what := farm_action()
 				if what != "": btn(Rect2(90, 142, 140, 16), what, interact)
-				if hpos.y < 0 and has_path("farmer"): btn(Rect2(4, 52, 74, 13), "SEED: " + seed_name().to_upper(), func(): seed_sel = (seed_sel + 1) % CROPS.size())
-				if offer() != "": btn(Rect2(4, 68, 74, 13), "AN OFFER...", func(): set_state("paths"))
+				if hpos.y < 0 and hpos.x > 576 and hpos.x < 1032 and has_path("farmer"): btn(Rect2(4, 60, 74, 13), "SEED: " + seed_name().to_upper(), func(): seed_sel = (seed_sel + 1) % CROPS.size())
+				if offer() != "": btn(Rect2(4, 76, 74, 13), "AN OFFER...", func(): set_state("paths"))
 				if guide_on() and f.guide < steps().size(): draw_guide()
 	if state in ["shore", "dive"]: weather()
 
@@ -855,6 +1163,7 @@ func route(to: Vector2) -> PackedVector2Array:
 	var list := PackedVector2Array([hpos])
 	if hpos.y < 0 and to.y < 0: list.append(to)
 	elif hpos.y < 0: list.append_array([Vector2(788, hpos.y), Vector2(788, road), Vector2(to.x, road), to])
+	elif to.y < 0 and (to.x < 576 or to.x > 1032): list.append_array([Vector2(hpos.x, 139), Vector2(335, 139), Vector2(335, 18), Vector2(to.x, 18), to])
 	elif to.y < 0: list.append_array([Vector2(hpos.x, 139), Vector2(788, 139), Vector2(788, to.y), to])
 	else: list.append_array([Vector2(hpos.x, road), Vector2(to.x, road), to])
 	return list
@@ -921,8 +1230,9 @@ func minimap() -> void:
 	hud.draw_circle(RADAR, RADAR_R + 3, INK)
 	hud.draw_circle(RADAR, RADAR_R + 2, Color("8a7048"))
 	hud.draw_circle(RADAR, RADAR_R, Color("2c4830"))
-	radar_area(Rect2(590, -190, 424, 190), Color("4c8c48"))
-	for road in [Rect2(12, 10, 564, 16), Rect2(1028, 10, 240, 16), Rect2(64, 128, 1160, 22), Rect2(80, 284, 1144, 22), Rect2(228, 128, 24, 202), Rect2(776, -12, 24, 140)]:
+	radar_area(Rect2(590, -246, 424, 246), Color("4c8c48"))
+	for wood in FORESTS: radar_area(wood, Color("1c3c24"))
+	for road in [Rect2(0, 10, TOWN_W, 16), Rect2(64, 128, 1160, 22), Rect2(80, 284, 1144, 22), Rect2(228, 128, 24, 202), Rect2(776, -12, 24, 140)]:
 		radar_area(road, Color("b8a488"))
 	radar_area(Rect2(-200, 340, 1700, 90), Color("3870b0"))
 	radar_area(Rect2(216, 322, 48, 68), Color("9a6a40"))
@@ -971,7 +1281,10 @@ func weather() -> void:
 			hud.draw_rect(Rect2(at, Vector2(2, 2)), Color(1, 1, 1, 0.7))
 
 func _input(ev: InputEvent) -> void:
-	if state == "shore" and hpos.y < 0:
+	if state == "shore" and ((ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_X) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_X)):
+		var what := farm_action()
+		if what.begins_with("CUT") or what.begins_with("SWING"): return interact()
+	if state == "shore" and hpos.y < 0 and hpos.x > 576 and hpos.x < 1032:
 		if (ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_Q) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_X):
 			seed_sel = (seed_sel + 1) % CROPS.size()
 			return
@@ -1020,7 +1333,8 @@ func farm_test() -> void:
 	# every farm shop opens its own counter
 	for i in SPOTS.size():
 		if SPOTS[i][2] < 12: continue
-		enter(i); ipos = Vector2(160, 92); use_room()
+		if SPOTS[i][2] > 15: continue
+		save.clock = 0.5; enter(i); ipos = Vector2(160, 92); use_room()
 		ok = ok and state == "store" and store_tab == SPOTS[i][2] - 12 and not store_items().is_empty() == (store_tab != 3 or grown_pig() >= 0 or has_path("rancher"))
 		await get_tree().process_frame
 	# day turns at 06:00, and sleeping through the night counts once
@@ -1056,7 +1370,7 @@ func farm_test() -> void:
 		f.arrow = i; hpos = Vector2(100, 139)
 		set_state("shore"); await get_tree().process_frame
 	# feed from the dealer, back road, frozen off-screen villagers
-	f.feed = 0; f.barn = {}; store_tab = 1; save.coins = 100
+	f.paths = ["farmer", "rancher"]; f.feed = 0; f.barn = {}; store_tab = 1; save.coins = 100
 	buy_item(store_items()[0]); ok = ok and f.feed == 10 and save.coins == 75
 	for a in f.animals: a.fed = a.kind == "hive"
 	var mouths: int = f.animals.filter(func(a): return not a.fed).size()
@@ -1065,6 +1379,30 @@ func farm_test() -> void:
 	set_state("shore"); hpos = Vector2(100, 139)
 	walkers[0].p = Vector2(1100, 139); walkers[0].wait = 0.0
 	hub_step(0.5); ok = ok and walkers[0].p == Vector2(1100, 139) and walkers[0].wait == 0.0
+	# woodcutter: cut, carry, wagon, horse, mill, regrowth
+	f.paths = PATHS.duplicate(); f.tools.axe = 40; f.logs = 0; f.wagon = 0; f.horse = 0; f.horse_fed = 0; f.chopped = {}; died = false
+	save.clock = 0.5; set_state("shore"); hpos = trees[0] + Vector2(12, 0)
+	ok = ok and tree_near() == 0 and farm_action() == "CUT TREE (X)" and not walkable(trees[0])
+	interact(); forest_step(2.0); ok = ok and f.logs == 2 and not alive(0) and log_room() == 2
+	f.day += 2; ok = ok and alive(0)
+	f.wagon = 1; ok = ok and log_room() == 10
+	f.horse = 1; ok = ok and log_room() == 15
+	f.wagon = 3; f.horse_fed = 10; ok = ok and log_room() == 25
+	f.horse_fed = 20; ok = ok and log_room() == 40
+	f.logs = 10; f.sold.woodcutter = 0; save.coins = 0; sell_logs(); ok = ok and save.coins == 80 and f.logs == 0
+	# the bridge: under from the side, over from the lane
+	hpos = Vector2(760, 18); ok = ok and walkable(Vector2(772, 18)) and under
+	hpos = Vector2(788, 18); ok = ok and not walkable(Vector2(788, 0))
+	hpos = Vector2(788, 34); ok = ok and walkable(Vector2(788, 28)) and not under
+	hpos = Vector2(788, 18); ok = ok and not walkable(Vector2(760, 18))
+	# night: doors stay shut, wolves send you to bed
+	save.clock = 0.0; set_state("shore"); enter(0); ok = ok and state == "shore" and asleep()
+	hub_step(0.1)
+	hpos = trees[0] + Vector2(12, 0); wolf = hpos; f.logs = 4; forest_step(0.1)
+	ok = ok and state == "inside" and SPOTS[room][2] == 7 and f.logs == 0
+	save.clock = 0.0; set_state("shore"); await get_tree().process_frame
+	save.clock = 0.5; hub_step(0.1); ok = ok and not walkers.any(func(w): return w.get("gone", false))
+	for p in [Vector2(175, 80), Vector2(335, 80), Vector2(655, 200), Vector2(1450, 200)]: ok = ok and walkable(p)
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 
@@ -1083,19 +1421,15 @@ func farm_shots() -> void:
 	save.coins = 420
 	f.career = "farmer"
 	f.guide = 1
-	for s in ["shore", "farm", "back", "lane", "dealer", "farshore"]:
+	for s in ["forest", "farm", "bridge", "night", "mill", "behind"]:
 		set_state("shore")
 		save.clock = 0.45
-		hpos = {"shore": Vector2(300, 139), "farm": Vector2(850, -80), "back": Vector2(540, 20), "lane": Vector2(788, 40), "dealer": Vector2(300, 139), "farshore": Vector2(1100, 139)}[s]
-		if s == "dealer":
-			store_tab = 1
-			room = 2
-			set_state("store")
-		if s in ["gun", "library"]: enter(2 if s == "gun" else 4)
-		if s == "home":
-			enter(8)
-			save.decor = [1, 4]
-		if s == "help": set_state("help")
+		f.paths = ["farmer", "rancher", "woodcutter"]
+		f.wagon = 2; f.horse = 1; f.logs = 8; f.guide = -1
+		hpos = {"forest": Vector2(300, -100), "farm": Vector2(850, -90), "bridge": Vector2(765, 18), "night": Vector2(330, 139), "mill": Vector2(1330, 139), "behind": Vector2(890, -70)}[s]
+		hdir = "right"
+		if s == "night": save.clock = 0.93
+		under = true
 		t = 1.0
 		await get_tree().create_timer(0.3).timeout
 		await RenderingServer.frame_post_draw
