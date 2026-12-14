@@ -5,7 +5,7 @@ const W := 320
 const H := 180
 const WW := 800
 const INK := Color("16101f")
-const FONT := {"A":"25755","B":"65656","C":"34443","D":"65556","E":"74647","F":"74644","G":"34553","H":"55755","I":"72227","J":"11152","K":"55655","L":"44447","M":"57755","N":"65555","O":"25552","P":"65644","Q":"25563","R":"65655","S":"34216","T":"72222","U":"55557","V":"55552","W":"55775","X":"55255","Y":"55222","Z":"71247","0":"75557","1":"26227","2":"61247","3":"71316","4":"55711","5":"74716","6":"34757","7":"71222","8":"75757","9":"75716",".":"00002",",":"00024","!":"22202","?":"61202",":":"02020","-":"00700","+":"02720","/":"11244","'":"22000","(":"12221",")":"42224","%":"51245","$":"36736",">":"42124","<":"12421","=":"07070"}
+const FONT := {"A":"25755","B":"65656","C":"34443","D":"65556","E":"74647","F":"74644","G":"34553","H":"55755","I":"72227","J":"11152","K":"55655","L":"44447","M":"57755","N":"65555","O":"25552","P":"65644","Q":"25563","R":"65655","S":"34216","T":"72222","U":"55557","V":"55552","W":"55775","X":"55255","Y":"55222","Z":"71247","0":"75557","1":"26227","2":"61247","3":"71316","4":"55711","5":"74716","6":"34757","7":"71222","8":"75757","9":"75716",".":"00002",",":"00024","!":"22202","?":"61202",":":"02020","-":"00700","+":"02720","/":"11244","'":"22000","(":"12221",")":"42224","%":"51245","$":"36736","#":"57575","*":"52500","@":"75743","&":"25256",">":"42124","<":"12421","=":"07070"}
 
 # name, crate(0 treasure,1 scrap,2 junk), value, weight, min district depth 0..1, clue, shape, colour
 const KINDS := [
@@ -34,6 +34,20 @@ const KINDS := [
 const FISH := [["SPRAT",6,1,0.0,"a8c8e0"],["RED SNAPPER",14,2,0.0,"e0604a"],["BLUE TANG",18,2,0.15,"3a80e0"],["PUFFER",28,4,0.3,"d8c060"],["MOONFISH",40,3,0.45,"d8d8f8"],["VIOLET RAY",60,6,0.6,"9a60c8"],["GHOST FISH",90,2,0.75,"a0f8e0"],["LANTERN KOI",200,3,0.2,"ffb820"]]
 const EVENTS := ["","GOLDEN TIDE! RICHER FINDS TODAY.","BLACK WATER. WEAK LAMP, TRIPLE COMBOS.","SHOAL RUSH! FISH EVERYWHERE.","A HUGE SHARK GUARDS A HOARD BELOW."]
 const PEOPLE := ["BAKER ANA","OLD TOMAS","MIRA THE BRIDE","DOCTOR VELL","LITTLE PIP"]
+const HUB_W := 960
+# x, label, shop id (-1 dive, 3 aquarium, 4 logbook)
+const SPOTS := [[90,"GEAR SHOP",2],[240,"NET SHOP",1],[390,"GUN SHOP",0],[520,"AQUARIUM",3],[640,"LOGBOOK",4],[880,"DIVE",-1]]
+const KEEPERS := ["SMITH BRAN","NET-MAKER OLA","OLD DIVER FINN"]
+const GREET := [["POINTY END GOES AT THE FISH, FRIEND.","BACK AGAIN? THE EELS MUST LOVE YOU."],["EVERY KNOT HERE I TIED MYSELF.","A GOOD NET FORGIVES A BAD SWIMMER."],["BREATHE EASY. WELL, UP HERE YOU CAN.","I DOVE FOR FORTY YEARS. KEPT MOST OF MY TOES."]]
+const BROKE := ["COINS FIRST, HERO.","NOT WITH THOSE POCKETS.","COME BACK RICHER."]
+const BOUGHT := {
+	"dmg":["SHARPENED IT MYSELF. MIND YOUR FINGERS.","THAT ONE WILL STING A SHARK."],"rate":["OILED AND QUICK.","NOW IT CHATTERS LIKE MY AUNT."],"range":["LONGER SPRING, LONGER REACH.","HIT THEM BEFORE THEY SMELL YOU."],
+	"net":["MORE ROPE! DO NOT TRIP ON IT.","BIG LOOPS FOR BIG DREAMS."],"bag":["DOUBLE KNOTS. VERY STRONG.","THAT COULD HOLD MY COUSIN."],
+	"tank":["FRESH AIR, BOTTLED THIS MORNING.","A FEW MORE BREATHS. USE THEM WELL."],"fins":["NOW YOU KICK LIKE A SEAL.","FAST FEET. SLOW WALLET."],"lamp":["BRIGHT AS MY OLD LIGHTHOUSE.","SEE MORE, SCREAM LESS."],
+	"gun0":["THE RUSTY CLASSIC. SENTIMENTAL, ARE WE?"],"gun1":["TWO BARBS, TWICE THE FUN."],"gun2":["POINT IT AT A CROWD."],"gun3":["DO NOT LICK IT. IT HUMS."]}
+const VILLAGERS := ["THE TIDE IS LOW. MY HOPES ARE LOWER.","I HEARD A BELL UNDER THE PIER LAST NIGHT.","MY GRAN'S HOUSE IS DOWN THERE. BLUE DOOR.","DON'T TRUST A SHINY SPOON.","THE BAKER SELLS FISH BREAD. DON'T ASK.","YOU SMELL LIKE SEAWEED. NO OFFENCE.","THE GOLD IDOL? JUST A STORY... PROBABLY.","SHARKS CAN'T CLIMB PIERS. CAN THEY?"]
+const BUYERS := ["BAKER ANA","OLD TOMAS","MIRA THE BRIDE","DOCTOR VELL","CHEF MOSS"]
+const CLOTHES := ["c84a5a","4a9a5a","8a5ac0","d8a030","3a7ab0","b0603a"]
 const DISTRICTS := ["MARKET ROW","CHAPEL STEPS","SCHOOL LANE","CLOCK SQUARE","MAYOR'S HILL"]
 const MEMORIES := [
 	"THE MARKET WAS LOUD THAT MORNING. NOBODY NOTICED THE WELLS WERE SALTY.",
@@ -77,6 +91,20 @@ var items: Array = []
 var fish: Array = []
 var event := 0
 var bonus := 0
+var hx := 860.0
+var hface := 1.0
+var walkers: Array = []
+var shop_id := 0
+var shop_line := ""
+var wanted: Dictionary = {}
+var got_list: Dictionary = {}
+var buyer := 0
+var page := 0
+var scene_t := 0.0
+var mood := 2
+var pay := 0
+var after_outro := "summary"
+var after_memory := "shore"
 var touch_long := -1
 var haul: Array = []
 var enemies: Array = []
@@ -109,6 +137,7 @@ func _ready() -> void:
 	load_game()
 	make_art()
 	make_fish_art()
+	make_people()
 	make_audio()
 	var cl := CanvasLayer.new()
 	add_child(cl)
@@ -145,7 +174,7 @@ void fragment(){
 
 # ---------- save ----------
 func load_game() -> void:
-	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"order":{},"aqua":[],"sens":1.0}
+	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"aqua":[],"sens":1.0}
 	if FileAccess.file_exists("user://save.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 		if d is Dictionary:
@@ -198,6 +227,13 @@ func make_fish_art() -> void:
 	for i in FISH.size():
 		var c := Color(FISH[i][4])
 		tex["f%d" % i] = sprite(["....11....","1..1111...","11122221..","111222w2k.","11122221..","1..1111..."], {"1":c.to_html(false),"2":c.lightened(0.45).to_html(false),"w":"ffffff","k":"101018"})
+
+func make_people() -> void:
+	var rows := ["....hhhh....","...hhhhhh...","...hssssh...","...ssEsEs...","...ssssss...","....smms....","..cccccccc..",".cccccccccc.",".s.cccccc.s.",".s.cccccc.s.","...cccccc...","...pp..pp...","...pp..pp...","..bbb..bbb.."]
+	for i in CLOTHES.size():
+		tex["man%d" % i] = sprite(rows, {"h":["5a3a22","c8c0b0","2a2030","b8702a"][i%4],"s":"f0b48a","E":"20202a","m":"a85050","c":CLOTHES[i],"p":"3a4460","b":"4a2a1a"})
+	for i in 5:
+		walkers.append({"x":randf_range(40, 820), "v":[-14.0,14.0][i%2], "c":(i+1)%6, "line":i})
 
 func block(img: Image, r: Rect2i, c: Color) -> void:
 	img.fill_rect(r.grow(1), INK)
@@ -262,20 +298,16 @@ func make_world() -> void:
 		for j in 8: img.fill_rect(Rect2i(bx+7-j, by-8+j, 2+j*2, 1), sc)
 	items.clear()
 	fish.clear()
-	var y := randi_range(130, 170)
-	while y < depth - 70:
-		for half in 2:
-			if randf() < 0.15: continue
-			var w := randi_range(15, 34) * 8
-			var x0 := half * WW/2 + randi_range(0, WW/2 - w)
-			var ly := clampi(y + randi_range(-25, 25), 120, int(depth) - 60)
-			var x := x0 + 4
-			while x + 60 < x0 + w:
-				if randf() < 0.8: house(img, x, ly)
-				x += randi_range(64, 100)
-			ledge(img, x0, ly, w)
-			spawn_items(x0, ly, w, randi_range(1, 4))
-		y += randi_range(90, 130)
+	for i in int(depth / 28):
+		var hx0 := randi_range(0, WW - 60)
+		var hy := randi_range(150, int(depth) - 30)
+		house(img, hx0, hy)
+		for j in 26:
+			var sz := randi_range(3, 7)
+			block(img, Rect2i(hx0 + randi_range(-10, 55), hy + randi_range(-2, 7), sz, sz - 1), [Color("4c5266"),Color("7a5236"),Color("5a2c34")].pick_random())
+	for i in int(depth / 16):
+		var at := Vector2(randf_range(12, WW - 12), randf_range(90, depth - 30))
+		items.append({"p":at, "k":roll_kind(at.y / depth), "s":randi()%3, "memory":false})
 	# one shipwreck with a hoard, somewhere new each dive
 	var wx := randi_range(20, WW - 140)
 	var wy := randi_range(int(depth * 0.45), int(depth) - 50)
@@ -294,6 +326,9 @@ func make_world() -> void:
 		if event == 4:
 			var at := Vector2(randf_range(100, WW-100), depth*0.6)
 			for i in 4: items.append({"p":at + Vector2(i*14-21, 0), "k":[8,11,12,15,16].pick_random(), "s":randi()%3, "memory":false})
+	for k in wanted:
+		for i in wanted[k] + 2:
+			add_fish(k, Vector2(randf_range(20, WW-20), randf_range(maxf(100, FISH[k][3] * depth), depth - 20)))
 	bg = ImageTexture.create_from_image(img)
 
 func ledge(img: Image, x0: int, y: int, w: int) -> void:
@@ -422,7 +457,7 @@ func play(name: String) -> void:
 			return
 
 func set_music() -> void:
-	var want: String = {"dive":"dive","pause":"dive","sort":"shore","shop":"shore","summary":"shore","shore":"shore","log":"shore","aqua":"shore"}.get(state, "menu")
+	var want: String = {"dive":"dive","pause":"dive","sort":"shore","shop":"shore","summary":"shore","shore":"shore","intro":"shore","outro":"shore","log":"shore","aqua":"shore"}.get(state, "menu")
 	music.volume_db = linear_to_db(maxf(save.music, 0.0001))
 	if music.stream != songs[want] or not music.playing:
 		music.stream = songs[want]
@@ -492,7 +527,10 @@ func fail(why: String) -> void:
 	result = why
 	play("bad")
 	write_save()
-	set_state("summary")
+	if wanted.is_empty(): set_state("summary")
+	else:
+		got_list = {}
+		outro("summary")
 
 func surface() -> void:
 	var mem := haul.filter(func(i): return i.memory)
@@ -502,12 +540,12 @@ func surface() -> void:
 	var got := bonus
 	var fresh: Array = []
 	for f in caught:
-		got += FISH[f.fish][1]
+		if got_list.get(f.fish, 0) < wanted.get(f.fish, 0): got_list[f.fish] = got_list.get(f.fish, 0) + 1
+		else: got += FISH[f.fish][1]
 		if not f.fish in save.aqua:
 			save.aqua.append(f.fish)
 			got += FISH[f.fish][1]
 			fresh.append(FISH[f.fish][0])
-		order_count("fish", f.fish)
 	save.coins += got
 	save.progress += got
 	var next := "sort" if haul.size() > 0 else "shore"
@@ -516,13 +554,18 @@ func surface() -> void:
 		if fresh.size() > 0: result += ". NEW IN AQUARIUM: " + ", ".join(fresh)
 		if next == "shore":
 			next = "summary"
-			check_goal()
+			if wanted.is_empty(): check_goal()
 	bonus = 0
 	write_save()
 	if mem.size() > 0:
 		story = MEMORIES[save.level % MEMORIES.size()]
 		story_next = next
+		if not wanted.is_empty():
+			story_next = "outro"
+			after_memory = next
 		set_state("story")
+	elif not wanted.is_empty():
+		outro(next)
 	else:
 		set_state(next)
 		if next == "sort" and got > 0: say(result)
@@ -542,30 +585,85 @@ func check_goal() -> void:
 		save.progress = 0
 		play("win")
 
-func new_order() -> void:
-	var who: int = randi() % PEOPLE.size()
-	if randf() < 0.5:
-		var k := randi() % (3 + mini(save.level, 3))
-		save.order = {"type":"fish","k":k,"n":3,"done":0,"pay":FISH[k][1]*4+30,"who":who}
-	else:
-		var k: int = [0,3,4,6,8,9].pick_random()
-		save.order = {"type":"item","k":k,"n":2,"done":0,"pay":KINDS[k][2]*3+40,"who":who}
+func make_list() -> void:
+	wanted = {}
+	buyer = randi() % BUYERS.size()
+	var pool := range(7).filter(func(i): return FISH[i][3] <= 0.6)
+	pool.shuffle()
+	var weight := 0
+	for k in pool:
+		var n := randi_range(1, 3)
+		while n > 0 and weight + n * FISH[k][2] > 12: n -= 1
+		if n > 0:
+			wanted[k] = n
+			weight += n * FISH[k][2]
+		if wanted.size() >= 2 + mini(save.level / 2, 1): break
 
-func order_count(type: String, k: int) -> void:
-	var o: Dictionary = save.order
-	if o.is_empty() or o.type != type or int(o.k) != k: return
-	o.done = int(o.done) + 1
-	if o.done >= int(o.n):
-		save.coins += int(o.pay)
-		save.progress += int(o.pay)
-		say("ORDER DONE FOR %s! +%d" % [PEOPLE[int(o.who)], int(o.pay)])
-		play("win")
-		new_order()
+func list_text() -> String:
+	var parts: Array = []
+	for k in wanted: parts.append("%d %s" % [wanted[k], FISH[k][0]])
+	return ", ".join(parts)
 
-func order_text() -> String:
-	var o: Dictionary = save.order
-	var what: String = FISH[int(o.k)][0] if o.type == "fish" else KINDS[int(o.k)][0]
-	return "%s WANTS %d X %s (%d/%d). PAYS %d." % [PEOPLE[int(o.who)], int(o.n), what, int(o.done), int(o.n), int(o.pay)]
+func daily_pay() -> int:
+	return int(round(target() / 3.0 / 10.0)) * 10
+
+# 2 = whole list, 1 = half or more, 0 = less than half
+func settle(have: int, need: int) -> void:
+	mood = 2 if have >= need else (1 if have * 2 >= need else 0)
+	pay = [0, daily_pay() / 2, daily_pay()][mood]
+	save.coins += pay
+	save.progress += pay
+
+func go_dive() -> void:
+	got_list = {}
+	wanted = {}
+	if save.tut >= 5: save.tut = -1
+	if save.tut >= 0:
+		start_dive()
+		return
+	make_list()
+	page = 0
+	set_state("intro")
+
+func outro(next: String) -> void:
+	var need := 0
+	var have := 0
+	for k in wanted:
+		need += wanted[k]
+		have += got_list.get(k, 0)
+	settle(have, need)
+	wanted = {}
+	after_outro = next
+	if next != "sort": check_goal()
+	scene_t = 0.0
+	write_save()
+	play(["bad","click","win"][mood])
+	set_state("outro")
+
+func interact() -> void:
+	for spot in SPOTS:
+		if absf(hx - spot[0]) < 28:
+			play("click")
+			if spot[2] < 0: go_dive()
+			elif spot[2] == 3: set_state("aqua")
+			elif spot[2] == 4: set_state("log")
+			else:
+				shop_id = spot[2]
+				shop_line = GREET[shop_id].pick_random()
+				set_state("shop")
+			return
+
+func hub_step(dt: float) -> void:
+	var d := input_dir().x
+	if absf(d) > 0.2:
+		hface = signf(d)
+		hx = clampf(hx + d * 85 * dt, 20, 905)
+	for w in walkers:
+		if absf(w.x - hx) < 30: continue
+		w.x += w.v * dt
+		if w.x < 30 or w.x > 700: w.v = -w.v
+		w.x = clampf(w.x, 30, 700)
+		if randf() < dt * 0.1: w.line = randi() % VILLAGERS.size()
 
 func drop_in(c: int) -> void:
 	if haul.is_empty(): return
@@ -579,7 +677,6 @@ func drop_in(c: int) -> void:
 	if not i.k in save.log: save.log.append(i.k)
 	say("%s: %s %d" % [KINDS[i.k][0], "RIGHT!" if right else "WRONG.", got])
 	play("coin" if right else "bad")
-	if right: order_count("item", i.k)
 	haul.remove_at(sel)
 	sel = clampi(sel, 0, maxi(0, haul.size()-1))
 	if haul.is_empty():
@@ -596,7 +693,9 @@ func rinse() -> void:
 func buy(i: int) -> void:
 	var u = UPS[i]
 	var price := up_price(i)
+	if save.coins < price and save[u[0]] < u[3]: shop_line = BROKE.pick_random()
 	if save[u[0]] >= u[3] or save.coins < price: return play("bad")
+	shop_line = BOUGHT[u[0]].pick_random()
 	save.coins -= price
 	save[u[0]] += 1
 	play("coin")
@@ -607,10 +706,13 @@ func up_price(i: int) -> int:
 
 func gun_button(i: int) -> void:
 	if not i in save.guns:
-		if save.coins < GUNS[i][1]: return play("bad")
+		if save.coins < GUNS[i][1]:
+			shop_line = BROKE.pick_random()
+			return play("bad")
 		save.coins -= GUNS[i][1]
 		save.guns.append(i)
 	save.gun = i
+	shop_line = BOUGHT["gun%d" % i][0]
 	play("coin")
 	write_save()
 
@@ -654,7 +756,9 @@ func lit(p: Vector2) -> bool:
 func _process(delta: float) -> void:
 	t += delta
 	msg_t -= delta
+	scene_t += delta
 	if state == "dive": dive_step(minf(delta, 0.05))
+	elif state == "shore": hub_step(minf(delta, 0.05))
 	if save.tut >= 0: tut_step()
 	var diving := state == "dive" or state == "pause"
 	dark.visible = diving
@@ -829,14 +933,14 @@ func tut_text() -> String:
 	var touch := last_input == "touch"
 	var pad := last_input == "pad"
 	match save.tut:
-		0: return "WELCOME, DIVER. PRESS DIVE." if state == "shore" else ""
+		0: return "WELCOME! WALK TO THE END OF THE PIER AND DIVE." if state == "shore" else ""
 		1: return "DRAG TO SWIM DOWN." if touch else ("SWIM DOWN WITH THE LEFT STICK. RIGHT STICK TURNS THE LAMP." if pad else "SWIM DOWN WITH WASD. THE MOUSE TURNS YOUR LAMP.")
 		2: return "SWIM A FULL CIRCLE AROUND A LUMP." if touch else ("HOLD A AND CIRCLE A LUMP." if pad else "HOLD CLICK OR SPACE AND SWIM A CIRCLE AROUND A LUMP.")
 		3: return "A PIRANHA! SHINE YOUR LAMP ON IT. YOUR GUN FIRES ITSELF."
 		4: return "NET BAR = WEIGHT. AIR BAR = TIME. NOW SWIM UP TO THE TOP."
 		5: return "YOUR FIND IS CRUSTED. PICK IT AND RINSE IT." if state == "sort" else ""
 		6: return "READ THE CLUE AND WEIGHT, THEN PICK A CRATE."
-		7: return "SELL ENOUGH TO REACH THE GOAL. NOW OPEN THE SHOP." if state == "shore" else ""
+		7: return "REACH THE GOAL TO CLEAR THE DISTRICT. NOW WALK LEFT INTO A SHOP." if state == "shore" else ""
 		8: return "BUY AIR, NETS AND GUNS. PRESS BACK WHEN DONE."
 	return ""
 
@@ -845,7 +949,7 @@ func tut_rects() -> Array:
 		"dive": return [Rect2(30,36,260,22), Rect2(268,61,22,11)]
 		"sort": return [Rect2(14,150,262,20), Rect2(280,154,26,12)]
 		"shop": return [Rect2(12,157,160,16), Rect2(284,156,22,14)]
-		_: return [Rect2(40,136,240,22), Rect2(278,161,26,12)]
+		_: return [Rect2(40,28,240,22), Rect2(286,32,26,12)]
 
 func draw_tutorial() -> void:
 	var s := tut_text()
@@ -858,10 +962,84 @@ func draw_tutorial() -> void:
 	btn(rs[1], "SKIP", tut_set.bind(-1))
 
 # ---------- drawing ----------
+func put(name: String, x: float, y: float, cx: float, flip := 1.0) -> void:
+	var tx: Texture2D = tex[name]
+	draw_set_transform(Vector2(roundf(x - cx), y), 0, Vector2(flip, 1))
+	draw_texture(tx, Vector2(-tx.get_width()/2.0, -tx.get_height()))
+	draw_set_transform(Vector2(-cx, 0))
+
+func draw_hub(cx: float) -> void:
+	draw_set_transform(Vector2.ZERO)
+	draw_rect(Rect2(0,0,W,H), Color("7ec8e8"))
+	draw_circle(Vector2(260, 30), 12, Color("fff2a0"))
+	for i in 6:
+		var cl := fmod(i*83 + t*4, W+60) - 40
+		draw_rect(Rect2(cl, 24+i*9%30, 30, 6), Color.WHITE)
+	draw_set_transform(Vector2(-cx, 0))
+	draw_rect(Rect2(0, 132, 720, 48), Color("7a5236"))
+	draw_rect(Rect2(0, 132, 720, 4), Color("5fbf4a"))
+	draw_rect(Rect2(720, 148, HUB_W-720, 32), Color("215f8d"))
+	for x in range(720, 920, 24): draw_rect(Rect2(x+8, 136, 5, 44), Color("5a3520"))
+	for x in range(712, 920, 12):
+		draw_rect(Rect2(x, 132, 11, 6), Color("9a6a3e"))
+	for i in 5:
+		var spot = SPOTS[i]
+		var x: float = spot[0]
+		var wall := Color(["8a7048","5c7a70","94504a","3a6a90","69728a"][i])
+		var roof := Color(["4f7a42","3c6480","8c3a4c","27405a","7a5a3a"][i])
+		draw_rect(Rect2(x-35, 75, 70, 57), INK)
+		draw_rect(Rect2(x-34, 76, 68, 56), wall)
+		for j in 18:
+			draw_rect(Rect2(x-42+j*2, 76-j, 84-j*4, 1), roof if j%3 else roof.darkened(0.3))
+		draw_rect(Rect2(x-7, 108, 14, 24), Color("4a2a16"))
+		for wx in [x-27, x+15]:
+			draw_rect(Rect2(wx, 108, 12, 11), INK)
+			draw_rect(Rect2(wx+1, 109, 10, 9), Color("ffd45a"))
+		draw_rect(Rect2(x-27, 90, 54, 11), INK)
+		if i < 3: put("man%d" % i, x+22, 133, cx, -1)
+	# market stall at the end of the pier
+	draw_rect(Rect2(820, 92, 3, 40), INK)
+	draw_rect(Rect2(866, 92, 3, 40), INK)
+	for j in 6: draw_rect(Rect2(816+j*10, 84, 10, 10), Color("d8502c") if j%2 == 0 else Color("eeeeee"))
+	draw_rect(Rect2(818, 118, 54, 14), Color("6b3f22"))
+	for k in 3: put("f%d" % k, 828+k*17, 119, cx)
+
+func draw_scene() -> void:
+	var cx := 640.0
+	draw_hub(cx)
+	var npc := "man%d" % buyer
+	var walk := minf(1.0, scene_t / 1.6)
+	if state == "intro":
+		draw_rect(Rect2(798-cx, 124, 14, 8), Color("9a5c34"))
+		put("diver1", 806, 128, cx, -1)
+		put(npc, lerpf(660, 776, walk), 133, cx)
+	else:
+		put("diver0", 806, 133, cx, -1)
+		var x := 776.0
+		var y := 133.0
+		if mood == 2: y -= absf(sin(scene_t*8))*16
+		elif mood == 0: x += sin(scene_t*30)*2
+		if mood < 2 and scene_t > 3: x -= (scene_t-3)*40
+		put(npc, x, y, cx, -1 if mood < 2 and scene_t > 3 else 1)
+		if mood == 2:
+			for i in 6: draw_rect(Rect2(776 + sin(scene_t*3+i)*26, 90 + fmod(i*13 - scene_t*20, 30), 2, 2), Color("ffd850"))
+
 func _draw() -> void:
+	if state == "shore":
+		var cx := clampf(hx - W/2.0, 0, HUB_W - W)
+		cx = roundf(cx)
+		draw_hub(cx)
+		for w in walkers: put("man%d" % w.c, w.x, 133, cx, signf(w.v))
+		put("diver%d" % (int(t*(8 if absf(input_dir().x) > 0.2 else 2)) % 2), hx, 133, cx, hface)
+		draw_set_transform(Vector2.ZERO)
+		return
+	if state in ["intro","outro"]:
+		draw_scene()
+		draw_set_transform(Vector2.ZERO)
+		return
 	var diving := state == "dive" or state == "pause"
 	var c := cam() if diving else Vector2(80, 60 + (sin(t*0.15)+1) * 90)
-	if state in ["sort","shore","shop","log","summary","aqua"]: c = Vector2(80, -112)
+	if state in ["sort","shop","log","summary","aqua"]: c = Vector2(80, -112)
 	draw_set_transform(-c)
 	if c.y < 0:
 		draw_rect(Rect2(0, c.y, WW, -c.y), Color("7ec8e8"))
@@ -966,6 +1144,11 @@ func pad_name(b: int) -> String:
 	var n := {0:"A",1:"B",2:"X",3:"Y",4:"BACK",6:"START",7:"L3",8:"R3",9:"LB",10:"RB",11:"D-UP",12:"D-DOWN",13:"D-LEFT",14:"D-RIGHT"}
 	return n.get(b, "B%d" % b)
 
+func bubble(s: String, x: float) -> void:
+	var left := clampf(x - 70, 4, W - 144)
+	panel(Rect2(left, 40, 140, 28), Color("1a2038"))
+	para(s, left + 70, 47, 32)
+
 func bar(x: float, y: float, f: float, c: Color) -> void:
 	hud.draw_rect(Rect2(x-1, y-1, 62, 7), INK)
 	hud.draw_rect(Rect2(x, y, 60*clampf(f,0,1), 5), c)
@@ -994,10 +1177,12 @@ func draw_screen() -> void:
 			panel(Rect2(40,40,240,90))
 			text("A MEMORY" if save.dives > 0 else "THE DROWNED TOWN", 160, 50, Color("ffd850"), 1, true)
 			para(story, 160, 66, 52)
-			btn(Rect2(130,112,60,13), "NEXT", func(): set_state(story_next))
+			btn(Rect2(130,112,60,13), "NEXT", func():
+				if story_next == "outro": outro(after_memory)
+				else: set_state(story_next))
 		"help":
 			panel(Rect2(14,12,292,156))
-			var lines := ["SWIM DOWN AND CIRCLE FINDS WITH YOUR NET.","TOO HEAVY? PRESS CUT FAST OR SINK.","SWIM UP TO THE TOP TO KEEP YOUR HAUL.","YOUR GUN ONLY SHOOTS WHAT THE LAMP SHOWS.","ON SHORE: RINSE, THEN PICK A CRATE.","TREASURE, SCRAP OR JUNK. LEARN THE CLUES!","NET FISH TOO. CATCH 3+ AT ONCE FOR A COMBO.","PC: WASD SWIM, MOUSE AIMS THE LAMP","CLICK/SPACE: NET  SHIFT: LONG NET  C: CUT","PAD: A NET, RT LONG NET, B CUT","PHONE: DRAG TO SWIM, NET IS ALWAYS OUT"]
+			var lines := ["SWIM DOWN AND CIRCLE FINDS WITH YOUR NET.","TOO HEAVY? PRESS CUT FAST OR SINK.","SWIM UP TO THE TOP TO KEEP YOUR HAUL.","YOUR GUN ONLY SHOOTS WHAT THE LAMP SHOWS.","ON SHORE: RINSE, THEN PICK A CRATE.","TREASURE, SCRAP OR JUNK. LEARN THE CLUES!","NET THE BUYER'S GLOWING FISH. CATCH 3+ FOR A COMBO.","PC: WASD SWIM, MOUSE AIMS THE LAMP","CLICK/SPACE: NET  SHIFT: LONG NET  C: CUT","PAD: A NET, RT LONG NET, B CUT","PHONE: DRAG TO SWIM, NET IS ALWAYS OUT"]
 			for i in lines.size(): text(lines[i], 160, 20+i*11, Color.WHITE, 1, true)
 			btn(Rect2(90,148,60,13), "BACK", func(): set_state("menu"))
 			btn(Rect2(160,148,80,13), "TUTORIAL", func():
@@ -1040,17 +1225,53 @@ func draw_screen() -> void:
 				write_save())
 			btn(Rect2(212,155,88,13), "BACK", func(): set_state("menu"))
 		"shore":
-			text(title(save.level), 160, 8, Color("ffd850"), 2, true)
-			text("COINS %d    GOAL %d/%d" % [save.coins, save.progress, target()], 160, 23, Color.WHITE, 1, true)
-			btn(Rect2(110,40,100,18), "DIVE", start_dive)
-			btn(Rect2(110,62,100,14), "SHOP", func(): set_state("shop"))
-			btn(Rect2(110,80,100,14), "LOGBOOK", func(): set_state("log"))
-			btn(Rect2(110,98,100,14), "AQUARIUM", func(): set_state("aqua"))
-			btn(Rect2(110,116,100,14), "MAIN MENU", func(): set_state("menu"))
-			if save.tut < 0:
-				if save.order.is_empty(): new_order()
-				panel(Rect2(20,140,280,28), Color("1a2038"))
-				para(order_text(), 160, 147, 62, Color("ffe060"))
+			var cx := roundf(clampf(hx - W/2.0, 0, HUB_W - W))
+			for spot in SPOTS:
+				text(spot[1], spot[0]-cx, 93 if spot[2] >= 0 else 74, Color("ffe060"), 1, true)
+			text(title(save.level), 4, 4, Color("ffd850"), 2)
+			text("COINS %d   GOAL %d/%d" % [save.coins, save.progress, target()], 4, 17)
+			btn(Rect2(276,4,40,13), "MENU", func(): set_state("menu"))
+			for w in walkers:
+				if absf(w.x - hx) < 30: bubble(VILLAGERS[w.line], w.x - cx)
+			for spot in SPOTS:
+				if absf(hx - spot[0]) < 28:
+					btn(Rect2(110,140,100,16), "DIVE" if spot[2] < 0 else "ENTER " + spot[1], interact)
+			if last_input == "touch": text("DRAG LEFT OR RIGHT TO WALK", 160, 166, Color.WHITE, 1, true)
+			else: text("WALK: A/D OR STICK    ENTER: SPACE OR A", 160, 166, Color.WHITE, 1, true)
+		"intro":
+			var who: String = BUYERS[buyer]
+			if scene_t > 1.6:
+				panel(Rect2(30,12,260,52))
+				text(who, 160, 17, Color("ffd850"), 1, true)
+				para("MORNING, DIVER! GOT A MOMENT? I NEED FISH TODAY." if page == 0 else "BRING ME %s. ALL OF IT PAYS %d. THEY WILL GLOW FOR YOU." % [list_text(), daily_pay()], 160, 28, 58)
+				btn(Rect2(130,68,60,13), "NEXT" if page == 0 else "DIVE!", func():
+					if page == 0: page = 1
+					else: start_dive())
+		"outro":
+			panel(Rect2(30,12,260,52))
+			text(BUYERS[buyer], 160, 17, Color("ffd850"), 1, true)
+			para(["WHAT IS THIS?! #$*@&! YOU CALL THAT FISHING? *#@$!","OKAY. HALF IS HALF. BYE.","YES YES YES! EVERY SINGLE ONE! HAPPY HAPPY HAPPY!"][mood], 160, 28, 58)
+			text("YOU EARNED %d" % pay, 160, 54, Color("ffe060"), 1, true)
+			btn(Rect2(130,68,60,13), "OK", func():
+				set_state(after_outro))
+		"shop":
+			panel(Rect2(6,4,308,172))
+			text("%s   COINS %d" % [KEEPERS[shop_id], save.coins], 160, 9, Color("ffd850"), 1, true)
+			hud.draw_texture_rect(tex["man%d" % shop_id], Rect2(16,18,28,32), false)
+			panel(Rect2(52,20,254,28), Color("1a2038"))
+			para(shop_line, 179, 27, 58)
+			var row := 0
+			for i in UPS.size():
+				if not UPS[i][0] in [["dmg","rate","range"],["net","bag"],["tank","fins","lamp"]][shop_id]: continue
+				var u = UPS[i]
+				var full: bool = save[u[0]] >= u[3]
+				btn(Rect2(14,56+row*22,142,18), "%s %d  %s" % [u[1], save[u[0]], "MAX" if full else "$%d" % up_price(i)], buy.bind(i))
+				row += 1
+			if shop_id == 0:
+				for i in GUNS.size():
+					var own: bool = i in save.guns
+					btn(Rect2(164,56+i*22,142,18), "%s %s" % [GUNS[i][0], ("" if own else "$%d" % GUNS[i][1])], gun_button.bind(i), save.gun == i)
+			btn(Rect2(196,156,80,14), "BACK", func(): set_state("shore"))
 		"aqua":
 			panel(Rect2(6,4,308,172), Color("14466a"))
 			text("AQUARIUM  %d/%d" % [save.aqua.size(), FISH.size()], 160, 9, Color("ffd850"), 1, true)
@@ -1130,7 +1351,19 @@ func draw_screen() -> void:
 			bar(20, 13, float(w)/capacity(), Color("e8c060") if w < capacity()*0.85 else Color("ff4040"))
 			text("%d/%d" % [w, capacity()], 84, 13)
 			text("%dM" % int(pos.y/8), 290, 4)
-			if msg_t > 0 and save.tut < 0: text(msg, 160, 28, Color("ffe060"), 1, true)
+			var ly := 24
+			var counts := {}
+			for i in haul:
+				if i.has("fish"): counts[i.fish] = counts.get(i.fish, 0) + 1
+			for k in wanted:
+				text("%s %d/%d" % [FISH[k][0], mini(counts.get(k, 0), wanted[k]), wanted[k]], 4, ly, Color("fff6a0"))
+				ly += 8
+			for f in fish:
+				if wanted.has(f.k) and f.p.distance_to(pos) < 100:
+					hud.draw_circle((f.p - cam()).round(), 9, Color(1,0.95,0.55,0.22 + 0.1*sin(t*6)))
+					var ft: Texture2D = tex["f%d" % f.k]
+					hud.draw_texture(ft, (f.p - cam() - ft.get_size()/2).round(), Color(1,1,0.7))
+			if msg_t > 0 and save.tut < 0: text(msg, 160, 44, Color("ffe060"), 1, true)
 			if pos.y < 90 and haul.size() > 0: text("SWIM UP TO SURFACE", 160, 40, Color.WHITE, 1, true)
 			if overload > 0:
 				text("TOO HEAVY!", 160, 60, Color("ff4040"), 3, true)
@@ -1200,6 +1433,7 @@ func back() -> void:
 		"pause": set_state("dive")
 		"options","credits","help": set_state("menu")
 		"shop","log","aqua": set_state("shore")
+		"shore": set_state("menu")
 
 var stick_held := false
 
@@ -1215,7 +1449,7 @@ func _input(ev: InputEvent) -> void:
 			return
 	if ev is InputEventScreenTouch or ev is InputEventScreenDrag:
 		last_input = "touch"
-		if state == "dive": dive_touch(ev)
+		if state in ["dive","shore"]: dive_touch(ev)
 	elif ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION:
 		last_input = "mouse"
 		mouse_aim = true
@@ -1235,6 +1469,8 @@ func _input(ev: InputEvent) -> void:
 		elif state == "dive":
 			if k == save.keys[5]: cut()
 			elif k == KEY_T: tut_set(-1)
+		elif state == "shore":
+			if k in [KEY_SPACE, KEY_ENTER, KEY_E]: interact()
 		elif state == "sort" and k in [KEY_Q, KEY_W, KEY_UP]: nav(Vector2.UP)
 		elif state == "sort" and k in [KEY_E, KEY_S, KEY_DOWN]: nav(Vector2.DOWN)
 		elif state == "sort" and k == KEY_R: rinse()
@@ -1251,6 +1487,9 @@ func _input(ev: InputEvent) -> void:
 		elif state == "dive":
 			if b == save.pad[5]: cut()
 			elif b == JOY_BUTTON_BACK: tut_set(-1)
+		elif state == "shore":
+			if b == JOY_BUTTON_A: interact()
+			elif b == JOY_BUTTON_B: back()
 		elif b == JOY_BUTTON_A: accept()
 		elif b == JOY_BUTTON_B: back()
 		elif state == "sort" and b == JOY_BUTTON_X: rinse()
@@ -1258,7 +1497,7 @@ func _input(ev: InputEvent) -> void:
 		elif state == "sort" and b == JOY_BUTTON_RIGHT_SHOULDER: nav(Vector2.DOWN)
 		elif b >= JOY_BUTTON_DPAD_UP and b <= JOY_BUTTON_DPAD_RIGHT:
 			nav([Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT][b - JOY_BUTTON_DPAD_UP])
-	elif ev is InputEventJoypadMotion and state != "dive" and ev.axis <= JOY_AXIS_LEFT_Y:
+	elif ev is InputEventJoypadMotion and not state in ["dive","shore"] and ev.axis <= JOY_AXIS_LEFT_Y:
 		if absf(ev.axis_value) > 0.6 and not stick_held:
 			stick_held = true
 			last_input = "pad"
@@ -1270,6 +1509,10 @@ func dive_touch(ev: InputEvent) -> void:
 	var p: Vector2 = ev.position
 	if ev is InputEventScreenDrag:
 		if ev.index == touch_move: touch_vec = p - touch_from
+	elif ev.pressed and state == "shore":
+		touch_move = ev.index
+		touch_from = p
+		touch_vec = Vector2.ZERO
 	elif ev.pressed:
 		if save.tut >= 0 and tut_text() != "" and tut_rects()[1].grow(5).has_point(p): tut_set(-1)
 		elif Rect2(278,14,42,24).has_point(p): set_state("pause")
@@ -1314,17 +1557,26 @@ func self_test() -> void:
 	enemies.clear(); tut_step(); surface(); tut_step(); rinse(); tut_step()
 	drop_in(1); tut_step(); set_state("shore"); tut_step(); set_state("shop"); tut_step(); set_state("shore"); tut_step()
 	ok = ok and save.tut == -1
-	# fish, combo, aquarium, order
+	# fish, combo, aquarium, customer pay
 	start_dive()
 	items = []
 	fish = []
 	for i in 3: add_fish(0, Vector2(10,10))
-	save.aqua = []; save.order = {"type":"fish","k":0,"n":3,"done":0,"pay":50,"who":0}
+	save.aqua = []; wanted = {}
 	catch_in(find_loop(sq))
 	ok = ok and haul.size() == 3 and bonus == 15
 	var coins0: int = save.coins
 	save.level = 9; surface()
-	ok = ok and save.coins == coins0 + 15 + 6*3 + 6 + 50 and save.aqua == [0] and state == "summary"
+	ok = ok and save.coins == coins0 + 15 + 6*3 + 6 and save.aqua == [0] and state == "summary"
+	for c in [[4,4,2],[2,4,1],[1,4,0]]:
+		save.coins = 0
+		settle(c[0], c[1])
+		ok = ok and mood == c[2] and save.coins == [0, daily_pay()/2, daily_pay()][mood]
+	go_dive(); ok = ok and state == "intro" and not wanted.is_empty()
+	start_dive(); air = 0.01; dive_step(0.05)
+	ok = ok and state == "outro" and mood == 0
+	set_state("shore"); hx = 390; interact()
+	ok = ok and state == "shop" and shop_id == 0
 	for e in range(1, 5):
 		event = e
 		make_world()
@@ -1335,9 +1587,17 @@ func self_test() -> void:
 func screenshots() -> void:
 	save.seen = true
 	save.tut = -1
-	for s in ["menu","shore","dive","sort","aqua","options"]:
+	for s in ["shore","intro","outro","shop","dive","menu"]:
 		if s == "aqua": save.aqua = [0,1,2,3,4,6,7]
-		if s == "shore": save.tut = -1
+		if s == "shore":
+			save.tut = -1
+			hx = 330
+		if s == "intro":
+			make_list()
+			page = 1
+			scene_t = 2.0
+		if s == "outro": mood = 2
+		if s == "shop": shop_line = GREET[0][0]
 		if s == "dive":
 			start_dive()
 			for i in 4: add_fish(2, Vector2(185+i*12, 232+i*5))
@@ -1348,6 +1608,7 @@ func screenshots() -> void:
 			sel = 0
 			set_state(s)
 		else: set_state(s)
+		if s == "intro": scene_t = 2.0
 		await get_tree().create_timer(0.3).timeout
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("res://shot_%s.png" % s)
