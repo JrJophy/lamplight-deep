@@ -12,5 +12,7 @@ On a phone, open the link, turn sideways and use "Add to Home screen".
 
 The town is a walkable top-down map: gear, net and gun shops, an aquarium, a logbook, and the market at the pier end. Each dive a customer asks for fish (they glow yellow). All of them pays the full daily pay, half or more pays half, less pays nothing.
 
+Sealed hoards take three cracks to open, each 100 m hides a landmark, your depth record is marked in the water, and controllers vibrate (Options: VIBE).
+
 Built with Godot 4.8 (MIT). Art and music are generated in code (`main.gd`).
 Check: `godot --headless -- --test`

@@ -48,6 +48,7 @@ const BOUGHT := {
 const VILLAGERS := ["THE TIDE IS LOW. MY HOPES ARE LOWER.","I HEARD A BELL UNDER THE PIER LAST NIGHT.","MY GRAN'S HOUSE IS DOWN THERE. BLUE DOOR.","DON'T TRUST A SHINY SPOON.","THE BAKER SELLS FISH BREAD. DON'T ASK.","YOU SMELL LIKE SEAWEED. NO OFFENCE.","THE GOLD IDOL? JUST A STORY... PROBABLY.","SHARKS CAN'T CLIMB PIERS. CAN THEY?"]
 const BUYERS := ["BAKER ANA","OLD TOMAS","MIRA THE BRIDE","DOCTOR VELL","CHEF MOSS"]
 const CLOTHES := ["c84a5a","4a9a5a","8a5ac0","d8a030","3a7ab0","b0603a"]
+const SIGHTS := [["THE SUNKEN TEMPLE","d8c890"],["THE BONE FIELD","e8e4d0"],["THE CRYSTAL CAVE","70f0e0"],["THE FALLEN KING","b0a8c8"]]
 const DISTRICTS := ["MARKET ROW","CHAPEL STEPS","SCHOOL LANE","CLOCK SQUARE","MAYOR'S HILL"]
 const MEMORIES := [
 	"THE MARKET WAS LOUD THAT MORNING. NOBODY NOTICED THE WELLS WERE SALTY.",
@@ -76,6 +77,14 @@ var songs := {}
 var tex := {}
 var chunks: Array = []
 var pockets: Array = []
+var sights: Array = []
+var sparks: Array = []
+var pops: Array = []
+var shake := 0.0
+var old_best := 0
+var beat_best := false
+var seen_sights: Array = []
+var beat := 0.0
 var buttons: Array = []
 var focus := 0
 var rebinding := -1
@@ -177,14 +186,14 @@ void fragment(){
 
 # ---------- save ----------
 func load_game() -> void:
-	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"aqua":[],"sens":1.0}
+	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"aqua":[],"sens":1.0,"best":0,"vib":1}
 	if FileAccess.file_exists("user://save.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 		if d is Dictionary:
 			for k in d:
 				if save.has(k) and (typeof(d[k]) == typeof(save[k]) or (d[k] is float and save[k] is int)):
 					save[k] = d[k]
-	for k in ["coins","level","progress","tank","fins","net","bag","lamp","dmg","rate","range","gun","dives","tut"]:
+	for k in ["coins","level","progress","tank","fins","net","bag","lamp","dmg","rate","range","gun","dives","tut","best","vib"]:
 		save[k] = int(save[k])
 	for k in ["guns","log","keys","pad","aqua"]:
 		save[k] = save[k].map(func(v): return int(v))
@@ -303,12 +312,75 @@ func house(img: Image, x: int, ground: int) -> void:
 	img.fill_rect(Rect2i(dx+2, ground-15, 7, 15), Color("8f5a30"))
 	img.fill_rect(Rect2i(dx+7, ground-7, 2, 2), Color("e8c060"))
 
+func rumble(weak: float, strong: float, secs: float) -> void:
+	if save.vib == 0 or "--test" in OS.get_cmdline_user_args(): return
+	for j in Input.get_connected_joypads(): Input.start_joy_vibration(j, weak, strong, secs)
+	if last_input == "touch": Input.vibrate_handheld(int(secs * 500))
+
+func burst(p: Vector2, c: Color, n := 10) -> void:
+	for i in n: sparks.append({"p":p, "v":Vector2.from_angle(randf()*TAU) * randf_range(20, 70), "c":c, "life":randf_range(0.3, 0.7)})
+
+func pop(p: Vector2, words: String, c := Color("ffe060")) -> void:
+	pops.append({"p":p, "s":words, "c":c, "life":1.2})
+
+func fx_step(dt: float) -> void:
+	shake = maxf(0.0, shake - dt * 12)
+	position = Vector2(randf_range(-shake, shake), randf_range(-shake, shake)).round() if state == "dive" else Vector2.ZERO
+	for p in sparks:
+		p.p += p.v * dt
+		p.life -= dt
+	for p in pops:
+		p.p.y -= 16 * dt
+		p.life -= dt
+	sparks = sparks.filter(func(p): return p.life > 0)
+	pops = pops.filter(func(p): return p.life > 0)
+
+# a landmark every 100 m or so
+func make_sight(img: Image, top: int, n: int) -> void:
+	var k := n % SIGHTS.size()
+	var x := randi_range(60, WW - 220)
+	var y := 300
+	var c := Color(SIGHTS[k][1])
+	if k == 0:
+		block(img, Rect2i(x, y - 90, 150, 10), c)
+		for i in 5:
+			block(img, Rect2i(x + 6 + i*32, y - 80, 10, 80 if i != 3 else 45), c.darkened(0.2))
+		block(img, Rect2i(x - 6, y, 162, 8), c.darkened(0.35))
+	elif k == 1:
+		block(img, Rect2i(x, y - 40, 150, 6), c)
+		for i in 9:
+			block(img, Rect2i(x + 12 + i*15, y - 68 + absi(i-4)*4, 4, 55 - absi(i-4)*6), c.darkened(0.1))
+		block(img, Rect2i(x + 150, y - 58, 36, 30), c)
+		block(img, Rect2i(x + 164, y - 50, 8, 8), INK)
+	elif k == 2:
+		for i in 14:
+			var h := randi_range(20, 70)
+			var cx := x + i*12
+			for j in h: block(img, Rect2i(cx + j/8, y - j, maxi(2, 10 - j*10/h), 1), c.darkened(float(j % 9) / 30.0))
+	else:
+		block(img, Rect2i(x + 30, y - 100, 70, 74), c)
+		block(img, Rect2i(x + 30, y - 116, 10, 18), Color("e8c040"))
+		block(img, Rect2i(x + 60, y - 122, 10, 24), Color("e8c040"))
+		block(img, Rect2i(x + 90, y - 116, 10, 18), Color("e8c040"))
+		block(img, Rect2i(x + 42, y - 80, 14, 10), INK)
+		block(img, Rect2i(x + 74, y - 80, 14, 10), INK)
+		block(img, Rect2i(x + 50, y - 46, 30, 6), INK)
+		block(img, Rect2i(x + 10, y - 26, 110, 26), c.darkened(0.25))
+	sights.append({"p":Vector2(x + 75, top + y - 50), "c":c, "name":SIGHTS[k][0]})
+	for i in 6:
+		var at := Vector2(x + randf_range(0, 150), top + y - randf_range(4, 80))
+		items.append({"p":at, "k":roll_kind(clampf(at.y / depth + 0.25, 0, 1)), "s":randi()%3, "memory":false})
+
 func make_world() -> void:
 	depth = 620.0 + mini(save.level, 8) * 110   # where the richest finds start, not a floor
 	items.clear()
 	fish.clear()
 	pockets.clear()
 	chunks.clear()
+	sights.clear()
+	sparks.clear()
+	pops.clear()
+	seen_sights.clear()
 	make_chunk()
 	make_chunk()
 	# one memory per district
@@ -361,6 +433,11 @@ func make_chunk() -> void:
 			items.append({"p":at, "k":roll_kind(clampf(at.y / depth + 0.2, 0, 1)), "s":randi()%3, "memory":false})
 	if save.tut < 0:
 		for i in (8 if event == 3 else 3): spawn_school(top + randf_range(170 if top == 0 else 0, CHUNK))
+	if chunks.size() >= 2 and chunks.size() % 2 == 0: make_sight(img, top, chunks.size() / 2 - 1)
+	# a sealed hoard looks like any other crusted lump
+	if save.tut < 0 and (chunks.is_empty() or randf() < 0.7):
+		var at := Vector2(randf_range(20, WW - 20), top + randf_range(150 if top == 0 else 20, CHUNK - 20))
+		items.append({"p":at, "k":roll_kind(clampf(at.y / depth, 0, 1)), "s":randi()%3, "memory":false, "chest":true, "hits":0})
 	chunks.append(ImageTexture.create_from_image(img))
 
 func add_fish(k: int, p: Vector2) -> void:
@@ -482,6 +559,8 @@ func set_music() -> void:
 func set_state(s: String) -> void:
 	state = s
 	focus = 0
+	pops.clear()
+	sparks.clear()
 	msg_t = 0.0
 	rebinding = -1
 	touch_move = -1
@@ -521,6 +600,8 @@ func start_dive() -> void:
 	if save.tut >= 5: save.tut = -1
 	event = randi_range(1, 4) if save.tut < 0 and randf() < 0.3 else 0
 	bonus = 0
+	old_best = save.best
+	beat_best = false
 	make_world()
 	pos = Vector2(WW/2.0, 24)
 	vel = Vector2.ZERO
@@ -541,6 +622,7 @@ func fail(why: String) -> void:
 	haul.clear()
 	result = why
 	play("bad")
+	rumble(1.0, 1.0, 0.6)
 	write_save()
 	if wanted.is_empty(): set_state("summary")
 	else:
@@ -552,6 +634,7 @@ func surface() -> void:
 	var caught := haul.filter(func(i): return i.has("fish"))
 	haul = haul.filter(func(i): return not i.memory and not i.has("fish"))
 	sel = 0; crate = 0; earned = 0
+	position = Vector2.ZERO
 	var got := bonus
 	var fresh: Array = []
 	for f in caught:
@@ -589,8 +672,7 @@ func payout(k: int, c: int) -> int:
 	var real: int = KINDS[k][1]
 	var v: int = KINDS[k][2]
 	if c == real: return 2 if c == 2 else v
-	if c == 0: return -10 if real == 2 else -5
-	if c == 1: return v / 10 if real == 0 else -3
+	if c == 1 and real == 0: return v / 10
 	return 0
 
 func check_goal() -> void:
@@ -707,6 +789,7 @@ func drop_in(c: int) -> void:
 	if haul.is_empty(): return
 	sel = clampi(sel, 0, haul.size()-1)
 	var i = haul[sel]
+	if i.has("chest"): return crack()
 	var got := payout(i.k, c)
 	var right: bool = c == KINDS[i.k][1]
 	earned += got
@@ -715,6 +798,30 @@ func drop_in(c: int) -> void:
 	if not i.k in save.log: save.log.append(i.k)
 	say("%s: %s %d" % [KINDS[i.k][0], "RIGHT!" if right else "WRONG.", got])
 	play("coin" if right else "bad")
+	pop(Vector2(60 + c*98, 108), "+%d" % got)
+	rumble(0.4 if right else 0.0, 0.0 if right else 0.5, 0.15)
+	next_find()
+	write_save()
+
+func crack() -> void:
+	var i = haul[sel]
+	i.hits += 1
+	play("hit")
+	rumble(0.3, 0.3 * i.hits, 0.15)
+	burst(Vector2(214, 40), Color("c8b890"), 6 * i.hits)
+	if i.hits < 3: return
+	var got: int = randi_range(30, 90) + save.level * 20
+	save.coins += got
+	save.progress += got
+	earned += got
+	play("win")
+	rumble(1.0, 1.0, 0.4)
+	burst(Vector2(214, 40), Color("ffd850"), 30)
+	pop(Vector2(214, 60), "SEALED HOARD! +%d" % got)
+	next_find()
+	write_save()
+
+func next_find() -> void:
 	haul.remove_at(sel)
 	sel = clampi(sel, 0, maxi(0, haul.size()-1))
 	if haul.is_empty():
@@ -725,8 +832,10 @@ func drop_in(c: int) -> void:
 
 func rinse() -> void:
 	if haul.is_empty(): return
-	haul[sel].clean = true
+	for i in haul:
+		if not i.has("chest"): i.clean = true
 	play("net")
+	burst(Vector2(214, 40), Color("a8e8ff"), 14)
 
 func buy(i: int) -> void:
 	var u = UPS[i]
@@ -782,6 +891,7 @@ func cut() -> void:
 	rope.clear()
 	overload = 0.0
 	play("snap")
+	rumble(0.8, 0.4, 0.25)
 	say("YOU CUT THE LOAD LOOSE.")
 
 func cam() -> Vector2:
@@ -795,6 +905,7 @@ func _process(delta: float) -> void:
 	t += delta
 	msg_t -= delta
 	scene_t += delta
+	fx_step(minf(delta, 0.05))
 	if state == "dive": dive_step(minf(delta, 0.05))
 	elif state == "shore": hub_step(minf(delta, 0.05))
 	if save.tut >= 0: tut_step()
@@ -821,10 +932,29 @@ func dive_step(dt: float) -> void:
 	pos.x = clampf(pos.x, 8, WW-8)
 	pos.y = maxf(pos.y, 4)
 	if pos.y + 250 > chunks.size() * CHUNK: make_chunk()
+	var metres := int(pos.y / 8)
+	if metres > save.best:
+		save.best = metres
+		if not beat_best and old_best > 20:
+			beat_best = true
+			say("NEW DEPTH RECORD!")
+			play("win")
+			rumble(0.7, 0.3, 0.3)
+	for g in sights:
+		if not g.name in seen_sights and g.p.distance_to(pos) < 130:
+			seen_sights.append(g.name)
+			say("YOU FOUND " + g.name)
+			play("win")
+	beat -= dt
+	if air < 10 and beat <= 0:
+		beat = 1.0
+		rumble(0.0, 0.5, 0.12)
 	for p in pockets:
 		if p.distance_to(pos) < 14:
 			pockets.erase(p)
 			air = minf(max_air(), air + 15)
+			rumble(0.3, 0.0, 0.15)
+			burst(p, Color("c8f4ff"), 16)
 			play("net")
 			say("AIR POCKET! +15S")
 			break
@@ -884,6 +1014,12 @@ func catch_in(loop: PackedVector2Array) -> void:
 	rope.clear()
 	var n := got.size() + netted.size()
 	if n == 0: return
+	for i in got: burst(i.p, Color("ffd850"), 8)
+	for f in netted:
+		burst(f.p, Color(FISH[f.k][4]), 8)
+		pop(f.p, "+%d" % FISH[f.k][1])
+	shake = minf(4.0, 1.0 + n * 0.5)
+	rumble(0.5, minf(1.0, n * 0.2), 0.12 + n * 0.02)
 	for f in netted:
 		fish.erase(f)
 		haul.append({"fish":f.k, "k":-1, "memory":false})
@@ -924,6 +1060,9 @@ func enemy_step(dt: float) -> void:
 			e.cool = 1.6
 			e.back = -to.normalized() * 90
 			air -= [4,6,9,14][e.k]
+			shake = 4.0
+			rumble(0.6, 1.0, 0.3)
+			pop(pos, "-%dS" % [4,6,9,14][e.k], Color("ff6060"))
 			hurt = 0.3
 			play("hurt")
 	enemies = enemies.filter(func(e): return e.hp > 0 and (e.has("guard") or e.p.distance_to(pos) < 300))
@@ -1166,6 +1305,8 @@ func _draw() -> void:
 	draw_set_transform(-c)
 	if event == 1:
 		for i in 40: draw_rect(Rect2(fmod(i*73.0, WW), fmod(i*131.0 + t*12, maxf(depth, pos.y + 100)), 2, 2), Color("ffd850"))
+	if old_best > 20:
+		for x in range(0, WW, 14): draw_rect(Rect2(x, old_best * 8, 8, 1), Color(1, 0.85, 0.3, 0.6))
 	for b in bubbles: draw_rect(Rect2(b, Vector2(2,2)), Color(0.8,0.95,1,0.6))
 	var frac := float(load_weight()) / capacity()
 	var rc := Color("e8d090") if frac < 0.6 else (Color("ffb020") if frac < 0.85 else Color("ff4040"))
@@ -1248,6 +1389,9 @@ func draw_hud() -> void:
 	buttons.clear()
 	draw_screen()
 	if save.tut >= 0: draw_tutorial()
+	var off := cam() if state == "dive" else Vector2.ZERO
+	for p in sparks: hud.draw_rect(Rect2((p.p - off).round(), Vector2(2,2)), p.c)
+	for p in pops: text(p.s, p.p.x - off.x, p.p.y - off.y, p.c, 1, true)
 
 func draw_screen() -> void:
 	match state:
@@ -1307,14 +1451,18 @@ func draw_screen() -> void:
 					text(ACTIONS[i].to_upper(), 40, y+4)
 					btn(Rect2(90,y,100,11), "..." if rebinding == i and not rebind_pad else OS.get_keycode_string(save.keys[i]).to_upper(), func(): rebinding = i; rebind_pad = false)
 					btn(Rect2(198,y,90,11), "..." if rebinding == i and rebind_pad else "PAD " + pad_name(save.pad[i]), func(): rebinding = i; rebind_pad = true)
-			btn(Rect2(20,155,90,13), "FULLSCREEN", func():
+			btn(Rect2(17,155,68,13), "FULLSCREEN", func():
 				var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN))
-			btn(Rect2(116,155,90,13), "RESET KEYS", func():
+			btn(Rect2(90,155,68,13), "RESET KEYS", func():
 				save.keys = DEF_KEYS.duplicate()
 				save.pad = DEF_PAD.duplicate()
 				write_save())
-			btn(Rect2(212,155,88,13), "BACK", func(): set_state("menu"))
+			btn(Rect2(163,155,68,13), "VIBE: %s" % ("ON" if save.vib else "OFF"), func():
+				save.vib = 1 - save.vib
+				rumble(0.6, 0.6, 0.3)
+				write_save())
+			btn(Rect2(236,155,68,13), "BACK", func(): set_state("menu"))
 		"shore":
 			var at := hub_cam()
 			for spot in SPOTS:
@@ -1417,13 +1565,16 @@ func draw_screen() -> void:
 			panel(Rect2(122,20,184,74), Color("1a2038"))
 			var big: Texture2D = tex["k%d" % it.k] if it.has("clean") else tex["lump%d" % it.s]
 			hud.draw_texture_rect(big, Rect2(Vector2(214,37) - big.get_size(), big.get_size()*2), false)
-			if it.has("clean"):
+			if it.has("chest"):
+				text("SEALED TIGHT! CRACK IT %d MORE." % (3 - it.hits), 214, 58, Color("ffe060"), 1, true)
+				btn(Rect2(184,72,60,14), "CRACK", crack)
+			elif it.has("clean"):
 				text(KINDS[it.k][0] if it.k in save.log else "UNKNOWN FIND", 214, 52, Color("ffe060"), 1, true)
 				para(KINDS[it.k][5], 214, 62, 42)
 				text("WEIGHT %d" % KINDS[it.k][3], 214, 84, Color("a8c0e0"), 1, true)
 			else:
 				text("CRUSTED. RINSE IT TO SEE.", 214, 58, Color.WHITE, 1, true)
-				btn(Rect2(184,72,60,14), "RINSE", rinse)
+				btn(Rect2(179,72,70,14), "RINSE ALL", rinse)
 			for c in 3:
 				btn(Rect2(14+c*98,112,92,34), ["TREASURE","SCRAP","JUNK"][c], drop_in.bind(c), crate == c and last_input in ["key","mouse"])
 			if msg_t > 0: text(msg, 160, 101, Color("ffe060"), 1, true)
@@ -1450,6 +1601,12 @@ func draw_screen() -> void:
 			for k in wanted:
 				text("%s %d/%d" % [FISH[k][0], mini(counts.get(k, 0), wanted[k]), wanted[k]], 4, ly, Color("fff6a0"))
 				ly += 8
+			for g in sights:
+				var gp: Vector2 = (g.p - cam()).round()
+				for i in 9:
+					var off := Vector2(sin(i*2.3 + t*0.7)*80, cos(i*3.1 + t)*45)
+					hud.draw_rect(Rect2(gp + off.round(), Vector2(2,2)), Color(g.c, 0.5 + 0.4*sin(t*4+i)))
+			if old_best > 20 and absf(old_best*8 - pos.y) < 100: text("YOUR BEST: %dM" % old_best, 270, old_best*8 - cam().y - 7, Color("ffd850"), 1, true)
 			for p in pockets:
 				var sp: Vector2 = (p - cam()).round()
 				for i in 3: hud.draw_arc(sp + Vector2(sin(t*3+i*2)*4, -fmod(t*9+i*7, 20)+8), 2.5, 0, TAU, 8, Color(0.75,0.97,1,0.7), 1)
@@ -1638,7 +1795,7 @@ func self_test() -> void:
 	var sq: Array = []
 	for p in [Vector2(0,0),Vector2(10,0),Vector2(20,0),Vector2(20,10),Vector2(20,20),Vector2(10,20),Vector2(0,20),Vector2(0,10),Vector2(0,2)]: sq.append(p)
 	var ok := find_loop(sq).size() > 2 and find_loop(sq.slice(0,6)).is_empty()
-	ok = ok and payout(12,0) == 120 and payout(13,0) == -10 and payout(12,1) == 12 and payout(1,2) == 2
+	ok = ok and payout(12,0) == 120 and payout(13,0) == 0 and payout(0,0) == 0 and payout(12,1) == 12 and payout(1,2) == 2
 	start_dive()
 	items = [{"p":Vector2(10,10),"k":12,"s":0,"memory":false}]
 	catch_in(find_loop(sq))
@@ -1693,6 +1850,17 @@ func self_test() -> void:
 	for v in [[1,1.0],[0,0.0],[1,1.0],[0,0.1],[1,0.9]]:
 		var ev := InputEventJoypadMotion.new(); ev.axis = v[0]; ev.axis_value = v[1]; _input(ev)
 	ok = ok and focus == 1
+	# rinse all, sealed hoard, depth record, landmarks
+	wanted = {}; start_dive()
+	haul = [{"k":0,"s":0,"memory":false},{"k":1,"s":0,"memory":false},{"k":12,"s":0,"memory":false,"chest":true,"hits":0}]
+	set_state("sort"); rinse()
+	ok = ok and haul[0].has("clean") and haul[1].has("clean") and not haul[2].has("clean")
+	sel = 2; var c0: int = save.coins; crack(); drop_in(0); crack()
+	ok = ok and haul.size() == 2 and save.coins > c0
+	start_dive(); save.best = 0
+	pos.y = 900; air = 30
+	for i in 6: dive_step(0.05)
+	ok = ok and save.best >= 110 and sights.size() > 0
 	for e in range(1, 5):
 		event = e
 		make_world()
@@ -1703,7 +1871,7 @@ func self_test() -> void:
 func screenshots() -> void:
 	save.seen = true
 	save.tut = -1
-	for s in ["shore","intro","outro","shop","dive","menu"]:
+	for s in ["sort","options","dive"]:
 		if s == "aqua": save.aqua = [0,1,2,3,4,6,7]
 		if s == "shore":
 			save.tut = -1
@@ -1717,7 +1885,9 @@ func screenshots() -> void:
 		if s == "dive":
 			start_dive()
 			for i in 4: add_fish(2, Vector2(185+i*12, 232+i*5))
-			pos = Vector2(150, 250); face = Vector2(1, 0.25).normalized()
+			for i in 2: make_chunk()
+			old_best = 130
+			pos = sights[0].p + Vector2(-60, 20); face = Vector2(1, -0.2).normalized()
 			enemies = [{"p":Vector2(215,262),"k":1,"hp":3,"cool":0.0,"flash":0.0,"back":Vector2.ZERO}]
 		elif s == "sort":
 			haul = [{"k":12,"s":0,"memory":false,"clean":true},{"k":1,"s":1,"memory":false},{"k":3,"s":2,"memory":false}]
