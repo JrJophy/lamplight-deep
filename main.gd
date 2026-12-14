@@ -3,7 +3,7 @@ extends Node2D
 
 const W := 320
 const H := 180
-const WW := 480
+const WW := 800
 const INK := Color("16101f")
 const FONT := {"A":"25755","B":"65656","C":"34443","D":"65556","E":"74647","F":"74644","G":"34553","H":"55755","I":"72227","J":"11152","K":"55655","L":"44447","M":"57755","N":"65555","O":"25552","P":"65644","Q":"25563","R":"65655","S":"34216","T":"72222","U":"55557","V":"55552","W":"55775","X":"55255","Y":"55222","Z":"71247","0":"75557","1":"26227","2":"61247","3":"71316","4":"55711","5":"74716","6":"34757","7":"71222","8":"75757","9":"75716",".":"00002",",":"00024","!":"22202","?":"61202",":":"02020","-":"00700","+":"02720","/":"11244","'":"22000","(":"12221",")":"42224","%":"51245","$":"36736",">":"42124","<":"12421","=":"07070"}
 
@@ -77,6 +77,7 @@ var items: Array = []
 var fish: Array = []
 var event := 0
 var bonus := 0
+var touch_long := -1
 var haul: Array = []
 var enemies: Array = []
 var shots: Array = []
@@ -144,7 +145,7 @@ void fragment(){
 
 # ---------- save ----------
 func load_game() -> void:
-	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"order":{},"aqua":[]}
+	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"order":{},"aqua":[],"sens":1.0}
 	if FileAccess.file_exists("user://save.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 		if d is Dictionary:
@@ -252,7 +253,7 @@ func make_world() -> void:
 	for y in img.get_height():
 		var f := float(y) / depth
 		img.fill_rect(Rect2i(0, y, WW, 1), Color.from_hsv(hue, 0.7, clampf(0.72 - f*0.6, 0.08, 0.72)))
-	for i in 140:
+	for i in 230:
 		var h := randi_range(20, 60)
 		var bx := randi_range(0, WW)
 		var by := randi_range(60, int(depth))
@@ -261,25 +262,34 @@ func make_world() -> void:
 		for j in 8: img.fill_rect(Rect2i(bx+7-j, by-8+j, 2+j*2, 1), sc)
 	items.clear()
 	fish.clear()
-	var y := 150
-	var side := 0
-	while y < depth - 60:
-		var x0 := 0 if side % 2 == 0 else WW - 300
-		var x := x0 + 6
-		while x < x0 + 240:
-			house(img, x, y)
-			x += randi_range(70, 92)
-		ledge(img, x0, y, 300)
-		spawn_items(x0, y, 300, 4)
-		y += randi_range(105, 130)
-		side += 1
+	var y := randi_range(130, 170)
+	while y < depth - 70:
+		for half in 2:
+			if randf() < 0.15: continue
+			var w := randi_range(15, 34) * 8
+			var x0 := half * WW/2 + randi_range(0, WW/2 - w)
+			var ly := clampi(y + randi_range(-25, 25), 120, int(depth) - 60)
+			var x := x0 + 4
+			while x + 60 < x0 + w:
+				if randf() < 0.8: house(img, x, ly)
+				x += randi_range(64, 100)
+			ledge(img, x0, ly, w)
+			spawn_items(x0, ly, w, randi_range(1, 4))
+		y += randi_range(90, 130)
+	# one shipwreck with a hoard, somewhere new each dive
+	var wx := randi_range(20, WW - 140)
+	var wy := randi_range(int(depth * 0.45), int(depth) - 50)
+	for j in 22: block(img, Rect2i(wx + j, wy + j, 112 - j*2, 1), Color("6b3f22") if j % 5 else Color("3d2418"))
+	block(img, Rect2i(wx + 50, wy - 34, 4, 34), Color("7a4a2a"))
+	img.fill_rect(Rect2i(wx + 54, wy - 32, 22, 14), Color("b8b0a0"))
+	spawn_items(wx + 6, wy, 100, 5)
 	for x in range(4, WW-40, 80): house(img, x + randi_range(0,10), int(depth))
 	ledge(img, 0, int(depth), WW)
-	spawn_items(0, int(depth), WW, 9)
+	spawn_items(0, int(depth), WW, 12)
 	# one memory per district
 	items.append({"p":Vector2(randf_range(40, WW-40), depth-8), "memory":true, "k":-1, "s":0})
 	if save.tut < 0:
-		for i in (20 if event == 3 else 7): spawn_school(randf_range(170, depth-40))
+		for i in (30 if event == 3 else 11): spawn_school(randf_range(170, depth-40))
 		if event == 1 or randf() < 0.04: add_fish(7, Vector2(randf_range(40, WW-40), randf_range(depth*0.3, depth-30)))
 		if event == 4:
 			var at := Vector2(randf_range(100, WW-100), depth*0.6)
@@ -330,7 +340,7 @@ func roll_kind(f: float) -> int:
 func spawn_items(x0: int, y: int, w: int, n: int) -> void:
 	for i in n:
 		var f := clampf(y / depth, 0, 1)
-		items.append({"p":Vector2(x0 + 14 + (w-28) * (i + randf()) / n, y - 5), "k":roll_kind(f), "s":randi()%3, "memory":false})
+		items.append({"p":Vector2(x0 + randf_range(10, w - 10), y - 5), "k":roll_kind(f), "s":randi()%3, "memory":false})
 
 # ---------- audio ----------
 func wav(data: PackedFloat32Array, loop := false) -> AudioStreamWAV:
@@ -425,6 +435,7 @@ func set_state(s: String) -> void:
 	msg_t = 0.0
 	rebinding = -1
 	touch_move = -1
+	touch_long = -1
 	mouse_net = false
 	netting = false
 	set_music()
@@ -437,7 +448,14 @@ func target() -> int:
 
 func max_air() -> float: return 50.0 + save.tank * 12
 func capacity() -> int: return 16 + save.bag * 5
-func rope_len() -> float: return 110.0 + save.net * 22
+func long_net() -> bool:
+	# shortcut: Shift and RT are fixed, add them to the remap list if someone asks
+	if touch_long >= 0 or Input.is_physical_key_pressed(KEY_SHIFT): return true
+	for j in Input.get_connected_joypads():
+		if Input.get_joy_axis(j, JOY_AXIS_TRIGGER_RIGHT) > 0.4: return true
+	return false
+
+func rope_len() -> float: return (110.0 + save.net * 22) * (1.7 if long_net() else 1.0)
 func reach() -> float: return (78.0 + save.lamp * 11) * (0.7 if event == 2 else 1.0)
 func gun_range() -> float: return GUNS[save.gun][4] + save.range * 7
 
@@ -450,6 +468,7 @@ func load_weight() -> int:
 
 func start_dive() -> void:
 	save.dives += 1
+	if save.tut >= 5: save.tut = -1
 	event = randi_range(1, 4) if save.tut < 0 and randf() < 0.3 else 0
 	bonus = 0
 	make_world()
@@ -605,16 +624,16 @@ func input_dir() -> Vector2:
 		if Input.is_physical_key_pressed(k[i]) or Input.is_physical_key_pressed(arrows[i]): d += dirs[i]
 	for j in Input.get_connected_joypads():
 		var stick := Vector2(Input.get_joy_axis(j, JOY_AXIS_LEFT_X), Input.get_joy_axis(j, JOY_AXIS_LEFT_Y))
-		if stick.length() > 0.25: d += stick
+		if stick.length() > 0.25: d += stick * save.sens
 		for i in 4:
 			if Input.is_joy_button_pressed(j, save.pad[i]): d += dirs[i]
-	if touch_move >= 0 and touch_vec.length() > 3: d += touch_vec / 18.0
+	if touch_move >= 0 and touch_vec.length() > 3: d += touch_vec * save.sens / 18.0
 	return d.limit_length(1.0)
 
 func net_held() -> bool:
-	if last_input == "touch" or mouse_net or Input.is_physical_key_pressed(save.keys[4]): return true
+	if last_input == "touch" or mouse_net or long_net() or Input.is_physical_key_pressed(save.keys[4]): return true
 	for j in Input.get_connected_joypads():
-		if Input.is_joy_button_pressed(j, save.pad[4]) or Input.get_joy_axis(j, JOY_AXIS_TRIGGER_RIGHT) > 0.4: return true
+		if Input.is_joy_button_pressed(j, save.pad[4]): return true
 	return false
 
 func cut() -> void:
@@ -651,7 +670,7 @@ func _process(delta: float) -> void:
 func dive_step(dt: float) -> void:
 	var d := input_dir()
 	var heavy := 1.0 - 0.4 * minf(1.0, float(load_weight()) / capacity())
-	vel = vel.lerp(d * (58.0 + save.fins * 7) * heavy, minf(1.0, dt*6))
+	vel = vel.lerp(d * (58.0 + save.fins * 7) * heavy * (0.75 if long_net() else 1.0), minf(1.0, dt*6))
 	if overload > 0:
 		overload -= dt
 		vel = Vector2(vel.x * 0.5, 45)
@@ -659,16 +678,17 @@ func dive_step(dt: float) -> void:
 	pos += vel * dt
 	pos.x = clampf(pos.x, 8, WW-8)
 	pos.y = clampf(pos.y, 4, depth - 6)
-	if d.length() > 0.2: face = face.slerp(d.normalized(), minf(1.0, dt*9)) if face.dot(d.normalized()) > -0.99 else d.normalized()
+	if d.length() > 0.2: face = face.slerp(d.normalized(), minf(1.0, dt*9*save.sens)) if face.dot(d.normalized()) > -0.99 else d.normalized()
 	if mouse_aim:
 		var m := get_viewport().get_mouse_position() + cam() - pos
-		if m.length() > 4: face = m.normalized()
+		if m.length() > 4: face = Vector2.from_angle(lerp_angle(face.angle(), m.angle(), minf(1.0, dt*14*save.sens)))
 	for j in Input.get_connected_joypads():
 		var r := Vector2(Input.get_joy_axis(j, JOY_AXIS_RIGHT_X), Input.get_joy_axis(j, JOY_AXIS_RIGHT_Y))
 		if r.length() > 0.4:
 			mouse_aim = false
-			face = r.normalized()
-	if save.tut < 0: air -= dt
+			face = Vector2.from_angle(lerp_angle(face.angle(), r.angle(), minf(1.0, dt*10*save.sens)))
+	air -= dt
+	if save.tut >= 0: air = maxf(air, max_air() * 0.3)
 	hurt -= dt
 	if air <= 0: return fail("OUT OF AIR. HAUL LOST.")
 	if pos.y < 14 and d.y < 0: return surface()
@@ -930,7 +950,7 @@ func panel(r: Rect2, c := Color("2a3350")) -> void:
 	hud.draw_rect(r.grow(-2), c)
 
 func btn(r: Rect2, label: String, action: Callable, on := false) -> void:
-	var f := buttons.size() == focus and last_input != "touch" and state != "sort"
+	var f := buttons.size() == focus and last_input != "touch" and (state != "sort" or last_input == "pad")
 	panel(r, Color("7a5a2a") if on else (Color("4a5a8a") if f else Color("2a3350")))
 	text(label, r.get_center().x, r.get_center().y - 2, Color("ffe060") if f or on else Color.WHITE, 1, true)
 	buttons.append({"r":r, "a":action})
@@ -977,7 +997,7 @@ func draw_screen() -> void:
 			btn(Rect2(130,112,60,13), "NEXT", func(): set_state(story_next))
 		"help":
 			panel(Rect2(14,12,292,156))
-			var lines := ["SWIM DOWN AND CIRCLE FINDS WITH YOUR NET.","TOO HEAVY? PRESS CUT FAST OR SINK.","SWIM UP TO THE TOP TO KEEP YOUR HAUL.","YOUR GUN ONLY SHOOTS WHAT THE LAMP SHOWS.","ON SHORE: RINSE, THEN PICK A CRATE.","TREASURE, SCRAP OR JUNK. LEARN THE CLUES!","NET FISH TOO. CATCH 3+ AT ONCE FOR A COMBO.","PC: WASD SWIM, MOUSE AIMS THE LAMP","HOLD CLICK OR SPACE: NET   C: CUT   ESC: PAUSE","PAD: STICKS SWIM/AIM, HOLD A: NET, B: CUT","PHONE: DRAG TO SWIM, NET IS ALWAYS OUT"]
+			var lines := ["SWIM DOWN AND CIRCLE FINDS WITH YOUR NET.","TOO HEAVY? PRESS CUT FAST OR SINK.","SWIM UP TO THE TOP TO KEEP YOUR HAUL.","YOUR GUN ONLY SHOOTS WHAT THE LAMP SHOWS.","ON SHORE: RINSE, THEN PICK A CRATE.","TREASURE, SCRAP OR JUNK. LEARN THE CLUES!","NET FISH TOO. CATCH 3+ AT ONCE FOR A COMBO.","PC: WASD SWIM, MOUSE AIMS THE LAMP","CLICK/SPACE: NET  SHIFT: LONG NET  C: CUT","PAD: A NET, RT LONG NET, B CUT","PHONE: DRAG TO SWIM, NET IS ALWAYS OUT"]
 			for i in lines.size(): text(lines[i], 160, 20+i*11, Color.WHITE, 1, true)
 			btn(Rect2(90,148,60,13), "BACK", func(): set_state("menu"))
 			btn(Rect2(160,148,80,13), "TUTORIAL", func():
@@ -992,9 +1012,12 @@ func draw_screen() -> void:
 		"options":
 			panel(Rect2(10,6,300,168))
 			text("OPTIONS", 160, 11, Color("ffd850"), 2, true)
+			btn(Rect2(214,25,86,13), "SENS: %d%%" % int(round(save.sens*100)), func():
+				save.sens = 0.5 if save.sens > 1.95 else save.sens + 0.25
+				write_save())
 			for i in 2:
 				var k: String = ["music","sfx"][i]
-				btn(Rect2(20+i*146,25,134,13), "%s: %d%%" % [k.to_upper(), int(round(save[k]*100))], func():
+				btn(Rect2(20+i*97,25,90,13), "%s: %d%%" % [k.to_upper(), int(round(save[k]*100))], func():
 					save[k] = 0.0 if save[k] > 0.95 else minf(1.0, save[k] + 0.1)
 					set_music()
 					play("coin")
@@ -1073,6 +1096,7 @@ func draw_screen() -> void:
 				var i = haul[n]
 				var r := Rect2(14 + ((n-first)%4)*26, 20 + ((n-first)/4)*26, 22, 22)
 				panel(r, Color("7a5a2a") if n == sel else Color("2a3350"))
+				if last_input == "pad" and buttons.size() == focus: hud.draw_rect(r, Color("ffe060"), false, 1)
 				var tx: Texture2D = tex["k%d" % i.k] if i.has("clean") else tex["lump%d" % i.s]
 				hud.draw_texture(tx, (r.get_center() - tx.get_size()/2).round())
 				buttons.append({"r":r, "a":func(): sel = n})
@@ -1088,9 +1112,9 @@ func draw_screen() -> void:
 				text("CRUSTED. RINSE IT TO SEE.", 214, 58, Color.WHITE, 1, true)
 				btn(Rect2(184,72,60,14), "RINSE", rinse)
 			for c in 3:
-				btn(Rect2(14+c*98,112,92,34), ["TREASURE","SCRAP","JUNK"][c], drop_in.bind(c), crate == c and last_input != "touch")
+				btn(Rect2(14+c*98,112,92,34), ["TREASURE","SCRAP","JUNK"][c], drop_in.bind(c), crate == c and last_input in ["key","mouse"])
 			if msg_t > 0: text(msg, 160, 101, Color("ffe060"), 1, true)
-			var hint: String = {"touch":"TAP A FIND, RINSE, TAP A CRATE","pad":"LB/RB FIND  X RINSE  STICK CRATE  A DROP"}.get(last_input, "Q/E FIND  R RINSE  A/D CRATE  SPACE DROP")
+			var hint: String = {"touch":"TAP A FIND, RINSE, TAP A CRATE","pad":"STICK/D-PAD MOVE   A SELECT   X RINSE"}.get(last_input, "Q/E FIND  R RINSE  A/D CRATE  SPACE DROP")
 			text(hint, 160, 160, Color("a8c0e0"), 1, true)
 		"summary":
 			panel(Rect2(50,45,220,80))
@@ -1100,6 +1124,7 @@ func draw_screen() -> void:
 		"dive", "pause":
 			text("AIR", 4, 4)
 			bar(20, 4, air/max_air(), Color("40d8f0") if air > 12 or int(t*4)%2 == 0 else Color("ff4040"))
+			text("%dS" % int(ceil(air)), 84, 4)
 			var w := load_weight()
 			text("NET", 4, 13)
 			bar(20, 13, float(w)/capacity(), Color("e8c060") if w < capacity()*0.85 else Color("ff4040"))
@@ -1111,6 +1136,8 @@ func draw_screen() -> void:
 				text("TOO HEAVY!", 160, 60, Color("ff4040"), 3, true)
 				btn(Rect2(130,82,60,20), "CUT!", cut)
 			if last_input == "touch" and state == "dive":
+				hud.draw_circle(Vector2(285,145), 20, Color(1,0.85,0.4,0.6 if touch_long >= 0 else 0.3))
+				text("LONG", 285, 143, Color.WHITE, 1, true)
 				panel(Rect2(285,20,26,12))
 				text("II", 298, 23, Color.WHITE, 1, true)
 				if haul.size() > 0:
@@ -1154,7 +1181,7 @@ func move_focus(d: Vector2) -> void:
 		play("click")
 
 func nav(d: Vector2) -> void:
-	if state == "sort":
+	if state == "sort" and last_input != "pad":
 		if d.x != 0: crate = wrapi(crate + int(d.x), 0, 3)
 		elif haul.size() > 0: sel = wrapi(sel + int(d.y), 0, haul.size())
 		play("click")
@@ -1162,7 +1189,7 @@ func nav(d: Vector2) -> void:
 		move_focus(d)
 
 func accept() -> void:
-	if state == "sort": drop_in(crate)
+	if state == "sort" and last_input != "pad": drop_in(crate)
 	elif focus < buttons.size():
 		play("click")
 		buttons[focus].a.call()
@@ -1247,6 +1274,7 @@ func dive_touch(ev: InputEvent) -> void:
 		if save.tut >= 0 and tut_text() != "" and tut_rects()[1].grow(5).has_point(p): tut_set(-1)
 		elif Rect2(278,14,42,24).has_point(p): set_state("pause")
 		elif overload > 0 and Rect2(120,74,80,36).has_point(p): cut()
+		elif p.distance_to(Vector2(285,145)) < 26: touch_long = ev.index
 		elif p.distance_to(Vector2(246,158)) < 16: cut()
 		else:
 			touch_move = ev.index
@@ -1254,6 +1282,7 @@ func dive_touch(ev: InputEvent) -> void:
 			touch_vec = Vector2.ZERO
 	else:
 		if ev.index == touch_move: touch_move = -1
+		if ev.index == touch_long: touch_long = -1
 
 # ---------- checks ----------
 func self_test() -> void:
@@ -1274,6 +1303,9 @@ func self_test() -> void:
 	for i in 12: haul.append({"k":9,"s":0,"memory":false})
 	overload = 0.01; dive_step(0.05)
 	ok = ok and state == "summary"
+	# a later tutorial step must not switch off the air limit
+	save.tut = 7; start_dive(); var a0 := air; dive_step(0.05)
+	ok = ok and save.tut == -1 and air < a0
 	# tutorial walks through every step
 	save.tut = 0; set_state("shore"); start_dive(); tut_step()
 	pos.y = 120; tut_step()
