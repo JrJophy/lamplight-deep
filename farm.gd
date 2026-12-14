@@ -22,6 +22,7 @@ const LOANS := [[200, 240], [500, 600], [1000, 1200]]
 const LOAN_DAYS := 7
 const MC := preload("res://mc.gd")
 const ICONS := preload("res://icons.gd")
+const DECK := preload("res://deck.gd")
 const SKY_WAIT := 0.8   # lie down first
 const SKY_SECS := 3.5
 # kind, name, coat, stripe, belly, home
@@ -54,6 +55,7 @@ const FARM_GATE := Vector2(788, -12)
 
 var f: Dictionary = {}
 var seed_sel := 0
+var deck: Node2D             # thumb controls on portrait phones
 var job: Dictionary = {}     # field work in progress
 var last_clock := 0.0
 var store_tab := 0
@@ -109,6 +111,12 @@ func _ready() -> void:
 		f.career = "fisher"
 	show_goal = has_path("fisher")
 	tex.tree = big_tree()
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	deck = DECK.new()
+	deck.host = self
+	layer.add_child(deck)
 	for i in PETS.size():
 		var pet: Array = PETS[i]
 		for n in 2:
@@ -2458,6 +2466,12 @@ func farm_test() -> void:
 	said = ""; var heard := lines_spoken
 	voice("HELLO THERE", 400.0); voice("HELLO THERE", 400.0); ok = ok and lines_spoken == heard + 1
 	voice("GOODBYE", 400.0); ok = ok and lines_spoken == heard + 2 and babble("HELLO THERE", 400.0).data.size() > 1000
+	# portrait controls press real keys and let them go
+	set_state("shore"); deck.set_process(false); deck.resize(690.0)
+	deck.down(0, Vector2(276, 520)); ok = ok and deck.held.has(KEY_SPACE); deck.up(0); ok = ok and deck.held.is_empty()
+	deck.down(1, Vector2(120, 540)); await get_tree().process_frame; ok = ok and Input.is_physical_key_pressed(save.keys[3]) and deck.held.size() == 1
+	deck.steer(Vector2(46, 510)); ok = ok and deck.held.size() == 2; deck.up(1); ok = ok and deck.held.is_empty()
+	deck.resize(0.0); deck.set_process(true); await get_tree().process_frame; set_state("shore")
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 
