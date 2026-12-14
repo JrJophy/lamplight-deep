@@ -5,7 +5,9 @@ extends RefCounted
 const SIZE := 32
 const INK := Color("181020")
 # frames per animation; SIDE_ONLY ones have a single facing
-const ANIMS := {"idle": 4, "walk": 6, "carry": 6, "push": 6, "chop": 4, "dig": 4, "water": 4, "harvest": 4, "cheer": 4, "rain": 2, "sit": 2, "swim": 4, "sleep": 2}
+const ANIMS := {"idle": 4, "walk": 6, "carry": 6, "push": 6, "chop": 4, "dig": 4, "water": 4, "harvest": 4, "cheer": 4, "rain": 2, "sit": 2, "swim": 4, "sleep": 2, "talk": 4, "angry": 4}
+const NPC_ANIMS := ["idle", "walk", "talk", "cheer", "angry", "rain", "sit"]
+const PLAYER_SKIP := ["talk", "angry"]
 const SIDE_ONLY := ["rain", "sit", "swim", "sleep"]
 const LOOKS := {
 	"male": {"hair": "8a4a24", "coat": "c4582c", "trim": "f0d8a8", "legs": "34406a", "boot": "4a2a1c"},
@@ -14,14 +16,19 @@ const LOOKS := {
 var img: Image
 var c: Dictionary
 
-func _init(who: String) -> void:
-	var look: Dictionary = LOOKS[who]
+func _init(who) -> void:   # "male", "female" or an NPC look
+	var look: Dictionary = LOOKS[who] if who is String else who
 	c = {"skin": Color("f6c29a"), "skin2": Color("d89a78"), "eye": Color("2a3868"), "white": Color.WHITE, "blush": Color("f09080"), "mouth": Color("a84848"), "wood": Color("a8703c"), "steel": Color("c8d0e0"), "water": Color("78c8f8"), "leaf": Color("58b048"), "gold": Color("f8d048")}
-	for k in look:
+	c.style = look.get("style", "long" if (who is String and who == "female") else "short")
+	c.hat = look.get("hat", "")
+	c.beard = look.get("beard", false)
+	c.glasses = look.get("glasses", false)
+	for k in ["hair", "coat", "trim", "legs", "boot", "apron", "hat_col"]:
+		if not look.has(k): continue
 		c[k] = Color(look[k])
 		c[k + "2"] = Color(look[k]).darkened(0.3)
 		c[k + "3"] = Color(look[k]).lightened(0.22)
-	c.female = who == "female"
+	c.female = look.get("female", who is String and who == "female")
 
 func box(x: int, y: int, w: int, h: int, col: String) -> void:
 	var r := Rect2i(x, y, w, h).intersection(Rect2i(0, 0, SIZE, SIZE))
@@ -61,7 +68,8 @@ func tool(kind: String, hand: Vector2i, tip: Vector2i) -> void:
 
 func head(dir: String, y: int, blink: bool, open_mouth: bool, tip_back: bool) -> void:
 	var female: bool = c.female
-	if female and dir != "up":   # long hair behind the face
+	var long: bool = c.style == "long"
+	if long and dir != "up":   # long hair behind the face
 		if dir == "side":
 			box(7, y + 3, 5, 12, "hair2")
 			box(6, y + 8, 3, 6, "hair")
@@ -74,10 +82,11 @@ func head(dir: String, y: int, blink: bool, open_mouth: bool, tip_back: bool) ->
 		box(10, y, 12, 3, "hair")
 		box(11, y + 1, 7, 2, "hair3")
 		box(9, y + 10, 14, 3, "hair2")
-		if female:
+		if long:
 			box(10, y + 12, 12, 6, "hair")
 			box(12, y + 17, 8, 2, "hair2")
 			box(13, y + 9, 6, 2, "trim")   # hair ribbon
+		dress_head(dir, y)
 		return
 	var x := 10
 	box(x, y + 2, 12, 11, "skin")
@@ -89,12 +98,12 @@ func head(dir: String, y: int, blink: bool, open_mouth: bool, tip_back: bool) ->
 	box(12, y + 1, 6, 1, "hair3")
 	var ey := y + 7 - (2 if tip_back else 0)
 	if dir == "down":
-		box(9, y + 3, 2, 7 if female else 5, "hair")
-		box(21, y + 3, 2, 7 if female else 5, "hair")
+		box(9, y + 3, 2, 7 if long else 5, "hair")
+		box(21, y + 3, 2, 7 if long else 5, "hair")
 		box(10, y + 4, 4, 2, "hair")      # fringe
 		box(18, y + 4, 4, 1, "hair")
 		box(14, y + 4, 2, 1, "hair2")
-		if not female: box(15, y - 1, 2, 2, "hair")   # tuft
+		if c.style == "short": box(15, y - 1, 2, 2, "hair")   # tuft
 		for ex in [12, 18]:
 			if blink: box(ex, ey + 1, 2, 1, "eye")
 			else:
@@ -118,6 +127,64 @@ func head(dir: String, y: int, blink: bool, open_mouth: bool, tip_back: bool) ->
 		dot(18, ey + 3, "blush")
 		if open_mouth: box(20, ey + 4, 3, 2, "mouth")
 		else: dot(20, ey + 4, "mouth")
+	dress_head(dir, y)
+
+func dress_head(dir: String, y: int) -> void:
+	var front := dir == "down"
+	var side := dir == "side"
+	match c.style:
+		"bun":
+			if side: box(7, y + 2, 4, 5, "hair")
+			else: box(13, y - 2, 6, 4, "hair")
+		"spiky":
+			for x in [10, 14, 18]: box(x, y - 2, 3, 3, "hair")
+		"bald":
+			box(11, y, 10, 3, "skin")
+			box(13, y + 1, 4, 1, "white")
+	if c.beard and dir != "up":
+		if front:
+			box(11, y + 10, 10, 4, "hair")
+			box(13, y + 14, 6, 2, "hair2")
+			box(14, y + 10, 4, 1, "mouth")
+		else:
+			box(16, y + 10, 7, 4, "hair")
+			box(17, y + 14, 4, 2, "hair2")
+	if c.glasses and dir != "up":
+		var ey := y + 6
+		for x in ([11, 17] if front else [18]):
+			box(x, ey + 4, 4, 1, "steel")
+			dot(x, ey + 2, "steel")
+			dot(x + 3, ey + 2, "steel")
+		if front: box(15, ey + 2, 2, 1, "steel")
+	match c.hat:
+		"cap":
+			box(10, y - 2, 12, 5, "hat_col")
+			box(12, y - 1, 6, 1, "white")
+			if front: box(9, y + 3, 14, 1, "eye")
+			elif side: box(20, y + 2, 5, 2, "hat_col")
+		"straw":
+			box(11, y - 3, 10, 5, "gold")
+			box(6, y + 2, 20, 2, "gold")
+			box(11, y + 1, 10, 1, "mouth")
+		"chef":
+			box(11, y - 3, 10, 6, "white")
+			box(9, y - 3, 14, 3, "white")
+			box(11, y + 2, 10, 1, "steel")
+		"hood":
+			box(9, y - 1, 14, 4, "hat_col")
+			if dir == "up": box(9, y + 2, 14, 11, "hat_col")
+			else:
+				box(8, y + 2, 3, 11, "hat_col")
+				if front: box(21, y + 2, 3, 11, "hat_col")
+		"bandana":
+			box(9, y + 1, 14, 3, "hat_col")
+			box(7 if side else 21, y + 3, 3, 3, "hat_col")
+		"veil":
+			box(10, y - 1, 12, 3, "white")
+			if dir == "up": box(9, y + 2, 14, 14, "white")
+			else:
+				box(7, y + 2, 3, 14, "white")
+				if front: box(22, y + 2, 3, 14, "white")
 
 func torso(dir: String, y: int) -> void:
 	var x := 12 if dir == "side" else 11
@@ -129,6 +196,8 @@ func torso(dir: String, y: int) -> void:
 	if c.female:
 		box(x - 1, y + 7, w + 2, 3, "coat")   # flared tunic
 		box(x - 1, y + 9, w + 2, 1, "trim")
+	if c.has("apron") and dir != "up":
+		box(17 if dir == "side" else 13, y + 3, 3 if dir == "side" else 6, 7, "apron")
 	if dir == "down":
 		box(14, y, 4, 2, "trim")
 		box(15, y + 2, 2, 4, "trim")
@@ -182,6 +251,12 @@ func frame(anim: String, dir: String, f: int) -> Image:
 		bob = [0, -3, -4, -3][f]
 		mouth = true
 		if f > 0: lift = [f - (1 if f == 3 else 0), f - (1 if f == 3 else 0)]
+	elif anim == "talk":
+		mouth = f % 2 == 1
+		bob = 1 if f == 2 else 0
+	elif anim == "angry":
+		mouth = true
+		bob = f % 2
 	elif anim == "rain":
 		mouth = true
 		bob = f % 2
@@ -244,6 +319,11 @@ func frame(anim: String, dir: String, f: int) -> Image:
 		"cheer":
 			lh = Vector2i(5, by - 5) if f > 0 else lh
 			rh = Vector2i(25, by - 5) if f > 0 else rh
+		"talk":
+			rh = Vector2i(23, by + 2 - (f % 2) * 2)
+		"angry":
+			lh = Vector2i(6, by - 3 + (f % 2) * 3)
+			rh = Vector2i(24, by - 3 + (1 - f % 2) * 3)
 		"sit":
 			rh = Vector2i(23, by + 5)
 			lh = Vector2i(21, by + 6)
@@ -276,6 +356,10 @@ func frame(anim: String, dir: String, f: int) -> Image:
 		box(23, hy + 7, 3, 2, "blush")        # tongue out
 		dot(26, (hy + f * 3) % SIZE, "water")
 		for p in [Vector2i(26, 1), Vector2i(28, 1), Vector2i(25, 2), Vector2i(26, 2), Vector2i(27, 2), Vector2i(28, 2), Vector2i(29, 2), Vector2i(26, 3), Vector2i(27, 3), Vector2i(28, 3), Vector2i(27, 4)]: dot(p.x, p.y, "blush")
+	if anim == "angry":   # steam mark
+		for p in [Vector2i(25, 3 + f % 2), Vector2i(28, 5 - f % 2)]:
+			box(p.x, p.y, 3, 1, "mouth")
+			box(p.x + 1, p.y - 1, 1, 3, "mouth")
 	if anim == "cheer" and f == 2:
 		for p in [Vector2i(4, 4), Vector2i(27, 6), Vector2i(6, 14)]:
 			box(p.x, p.y - 1, 1, 3, "gold")
@@ -321,6 +405,7 @@ func sleep(f: int) -> Image:
 func all() -> Dictionary:
 	var out := {}
 	for anim in ANIMS:
+		if anim in PLAYER_SKIP: continue
 		for dir in (["side"] if anim in SIDE_ONLY else ["down", "up", "side"]):
 			for f in ANIMS[anim]: out["%s%s%d" % [anim, dir, f]] = frame(anim, dir, f)
 	return out

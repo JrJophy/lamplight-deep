@@ -1455,7 +1455,7 @@ func draw_room() -> void:
 				for k in 5: draw_texture(tex["k%d" % [8,12,15,16,19][k]], Vector2(104 + k*24, 36))
 			8:
 				bed(62, 100, false)
-		walker(id % CLOTHES.size(), Vector2(160, 70), "down", false)
+		walker(100 + id, Vector2(160, 70), "down", false)
 		box(Rect2(114, 66, 92, 16), Color("6b3f22"))
 		draw_rect(Rect2(114, 66, 92, 4), Color("a87038"))
 		if id == 5:
@@ -1980,7 +1980,7 @@ func draw_town(cam_at: Vector2, people: Array) -> void:
 			"who": walker(o[2][0], o[2][1], o[2][2], o[2][3])
 			"egg": if fmod(t + o[2].x, 1.6) < 0.25: draw_rect(Rect2(o[2] - Vector2(1,1), Vector2(3,3)), Color.WHITE)
 			"stall":
-				walker(3, o[2] + Vector2(0, -8), "down", false)
+				walker(130, o[2] + Vector2(0, -8), "down", false)
 				for x in [-20, 19]: draw_rect(Rect2(o[2] + Vector2(x, -30), Vector2(2, 30)), INK)
 				for j in 5: draw_rect(Rect2(o[2] + Vector2(-20 + j*8, -34), Vector2(8, 10)), Color("d8502c") if j % 2 == 0 else Color("eeeeee"))
 				draw_rect(Rect2(o[2] + Vector2(-21,-12), Vector2(42,13)), INK)
@@ -2009,14 +2009,14 @@ func draw_scene() -> void:
 	var people: Array = []
 	if state == "intro":
 		var p := Vector2(228, 244).lerp(Vector2(226, 310), walk)
-		people = [[6, sit, "right", false], [buyer, p, "down", walk < 1.0]]
+		people = [[6, sit, "right", false], [200 + buyer, p, "down", walk < 1.0]]
 	else:
 		var p := Vector2(228, 316)
 		var leaving := mood < 2 and scene_t > 3
 		if mood == 2: p.y -= absf(sin(scene_t*8))*14
 		elif mood == 0 and not leaving: p.x += sin(scene_t*30)*2
 		if leaving: p.y -= (scene_t-3)*40
-		people = [[6, sit, "right", false], [buyer, p, "up" if leaving else "left", leaving]]
+		people = [[6, sit, "right", false], [200 + buyer, p, "up" if leaving else "left", leaving]]
 	draw_town(at, people)
 	if mood == 2:
 		for i in 6: draw_rect(Rect2(228 + sin(scene_t*3+i)*22, 280 + fmod(i*13 - scene_t*20, 30), 2, 2), Color("ffd850"))

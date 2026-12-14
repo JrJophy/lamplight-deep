@@ -10,6 +10,7 @@ const ANIMALS := {"cow": [150, "milk", 1], "goat": [120, "goat milk", 1], "pig":
 const VALUE := {"carrot": 16, "potato": 24, "tomato": 32, "cabbage": 48, "milk": 25, "goat milk": 18, "egg": 8, "honey": 60, "wax": 15, "cheese": 55, "meat": 300, "pig": 220}
 const LOG_PRICE := 8
 const MC := preload("res://mc.gd")
+const NPCS := preload("res://npcs.gd")
 const PATHS := ["fisher", "farmer", "rancher", "woodcutter"]
 const PLOTS := 18
 const CAP := 300
@@ -28,6 +29,8 @@ var doomed := 0
 var help_tab := 0
 var help_from := "menu"
 var mc: Dictionary = {}      # animation frames of the chosen character
+var npc_art: Dictionary = {}  # NPC frames, drawn the first time they are needed
+var makers: Dictionary = {}
 var act := ""                # one-off animation now playing
 var act_end := 0.0
 var under := false       # walking beneath the bridge
@@ -107,30 +110,57 @@ func pose(d: String, moving: bool) -> Array:
 		f_i = 3 if beat_at > 3.05 else (2 if fmod(beat_at, 1.1) > 0.6 else 0)
 	return [anim, f_i]
 
-func draw_mc(p: Vector2, d: String, anim: String, f_i: int) -> void:
+func npc_frame(id: int, anim: String, dir: String, i: int) -> Texture2D:
+	var key := "%d%s%s%d" % [id, anim, dir, i]
+	if not npc_art.has(key):
+		if not makers.has(id): makers[id] = MC.new(NPCS.look(id))
+		npc_art[key] = ImageTexture.create_from_image(makers[id].frame(anim, dir, i))
+	return npc_art[key]
+
+func npc_pose(id: int, moving: bool) -> Array:
+	if moving: return ["walk", int(t * 8 + id) % 6]
+	if state == "intro" and id >= 200: return ["talk", int(t * 6) % 4]
+	if state == "outro" and id >= 200: return [["angry", "talk", "cheer"][mood], int(t * 7) % 4]
+	if state in ["inside", "shop"] and fmod(t + id, 5.0) < 1.6: return ["talk", int(t * 6) % 4]
+	var beat_at := fmod(t + id * 0.73, 3.2)
+	return ["idle", 3 if beat_at > 3.05 else (2 if fmod(beat_at, 1.1) > 0.6 else 0)]
+
+func draw_mc(p: Vector2, d: String, anim: String, f_i: int, id := -1) -> void:
 	var facing_to: String = "side" if anim in MC.SIDE_ONLY or d in ["left", "right"] else d
 	draw_rect(Rect2(p.x - 6, p.y - 2, 12, 3), Color(0, 0, 0, 0.25))
 	draw_set_transform(p.round() - draw_cam, 0, Vector2(-1 if d == "left" else 1, 1))
-	draw_texture(mc["%s%s%d" % [anim, facing_to, f_i]], Vector2(-16, -30))
+	var npc := id >= 0 and id != CLOTHES.size()
+	draw_texture(npc_frame(id, anim, facing_to, f_i) if npc else mc["%s%s%d" % [anim, facing_to, f_i]], Vector2(-16, -30))
 	draw_set_transform(-draw_cam)
 
 # the player uses the new sprites, villagers keep theirs
 func person(c: int, p: Vector2, d: String, moving: bool) -> void:
-	if c != CLOTHES.size() or mc.is_empty(): return super.walker(c, p, d, moving)
-	var now := pose(d, moving)
-	draw_mc(p, d, now[0], now[1])
+	var mine := c == CLOTHES.size()
+	if mine and mc.is_empty(): return super.walker(c, p, d, moving)
+	var now := pose(d, moving) if mine else npc_pose(c, moving)
+	draw_mc(p, d, now[0], now[1], c)
 
 func export_character() -> void:
 	for who in ["male", "female"]:
 		var maker = MC.new(who)
 		var rows: Array = []
 		for anim in MC.ANIMS:
+			if anim in MC.PLAYER_SKIP: continue
 			for dir in (["side"] if anim in MC.SIDE_ONLY else ["down", "up", "side"]): rows.append([anim, dir])
 		var sheet := Image.create(6 * MC.SIZE, rows.size() * MC.SIZE, false, Image.FORMAT_RGBA8)
 		for y in rows.size():
 			for x in MC.ANIMS[rows[y][0]]:
 				sheet.blit_rect(maker.frame(rows[y][0], rows[y][1], x), Rect2i(0, 0, MC.SIZE, MC.SIZE), Vector2i(x, y) * MC.SIZE)
 		sheet.save_png("res://assets/character_%s.png" % who)
+	var cast := Image.create(9 * MC.SIZE, ceili(NPCS.CAST.size() / 3.0) * MC.SIZE, false, Image.FORMAT_RGBA8)
+	var n := 0
+	for id in NPCS.CAST:
+		var maker = MC.new(NPCS.look(id))
+		var at := Vector2i((n % 3) * 3, n / 3) * MC.SIZE
+		var poses := [["idle", "down", 0], ["walk", "side", 3], ["talk", "down", 1]]
+		for k in 3: cast.blit_rect(maker.frame(poses[k][0], poses[k][1], poses[k][2]), Rect2i(0, 0, MC.SIZE, MC.SIZE), at + Vector2i(k * MC.SIZE, 0))
+		n += 1
+	cast.save_png("res://assets/cast.png")
 	get_tree().quit()
 
 # ---------- save files ----------
@@ -1085,16 +1115,7 @@ func walker(c: int, p: Vector2, d: String, moving: bool) -> void:
 	if season() != 1 or state != "shore" or moving or fmod(t, 30.0) > 4.0 or posed_frame == frame or not Rect2(hub_cam() + Vector2(14, 56), Vector2(292, 110)).has_point(p):
 		return person(c, p, d, moving)
 	posed_frame = frame
-	if c == CLOTHES.size() and not mc.is_empty(): return draw_mc(p, "right", "rain", int(t * 3) % 2)
-	super.walker(c, p, "right", false)
-	var at := p.round()
-	draw_rect(Rect2(at + Vector2(1, -16), Vector2(3, 3)), Color("f4bc94"))
-	draw_rect(Rect2(at + Vector2(1, -15), Vector2(3, 1)), INK)
-	draw_rect(Rect2(at + Vector2(5, -15), Vector2(4, 3)), INK)
-	draw_rect(Rect2(at + Vector2(5, -14), Vector2(3, 2)), Color("f06880"))
-	draw_rect(Rect2(at + Vector2(8, -22 + fmod(t * 14, 8)), Vector2(1, 3)), Color("a8d8ff"))
-	for o in [Vector2(10, -28), Vector2(12, -28), Vector2(9, -27), Vector2(10, -27), Vector2(11, -27), Vector2(12, -27), Vector2(13, -27), Vector2(10, -26), Vector2(11, -26), Vector2(12, -26), Vector2(11, -25)]:
-		draw_rect(Rect2(at + o, Vector2.ONE), Color("f85878"))
+	draw_mc(p, "right", "rain", int(t * 3) % 2, c)
 
 func _draw() -> void:
 	if state == "who":
@@ -1278,6 +1299,10 @@ func draw_screen() -> void:
 				text("TREASURE NET %d/%d" % [net_weight(false), capacity()], 4, 168, Color("ffd850"))
 				if load_weight() * 10 >= capacity() * 6: btn(Rect2(116, 160, 88, 14), "CALL HELP $10", call_help)
 			if state == "shore":
+				for w in walkers:
+					if not w.get("gone", false) and w.p.distance_to(hpos) < 26:
+						var tag: Vector2 = w.p - hub_cam()
+						text(NPCS.CAST[w.c][0], tag.x, tag.y - 33, Color("80e8a0"), 1, true)
 				night_life()
 				clock_face()
 				minimap()
@@ -1327,7 +1352,7 @@ func arrow_head(tip: Vector2, a: float, size: float) -> void:
 
 func nia_box(words: String, y := 124) -> void:
 	panel(Rect2(8, y, 304, 46), Color("1a2038"))
-	hud.draw_texture_rect(tex["w2down0"], Rect2(14, y + 2, 32, 44), false)
+	hud.draw_texture_rect(npc_frame(300, "talk", "down", int(t * 5) % 4), Rect2(10, y + 1, 44, 44), false)
 	text("NIA", 52, y + 5, Color("80e8a0"))
 	var line := ""
 	var row := 0
@@ -1588,15 +1613,28 @@ func farm_test() -> void:
 	for who in ["female", "male"]:
 		wear_look(who)
 		for anim in MC.ANIMS:
+			if anim in MC.PLAYER_SKIP: continue
 			for dir in (["side"] if anim in MC.SIDE_ONLY else ["down", "up", "side"]):
 				for i in MC.ANIMS[anim]:
 					var key := "%s%s%d" % [anim, dir, i]
 					ok = ok and mc.has(key) and mc[key].get_image().get_used_rect().has_area()
 		for anim in MC.ANIMS:
+			if anim in MC.PLAYER_SKIP: continue
 			play_act(anim, 1.0); set_state("shore"); await get_tree().process_frame
 	f.gender = ""; set_state("shore"); ok = ok and state == "who"
 	await get_tree().process_frame
 	wear_look("female"); set_state("shore"); ok = ok and state != "who"
+	# every NPC in town has a look and all their animations draw
+	for i in SPOTS.size():
+		if not SPOTS[i][2] in [-1, 7, 11]: ok = ok and NPCS.CAST.has(100 + SPOTS[i][2])
+	for i in BUYERS.size(): ok = ok and NPCS.CAST.has(200 + i)
+	for id in NPCS.CAST:
+		for anim in MC.NPC_ANIMS:
+			for dir in (["side"] if anim in MC.SIDE_ONLY else ["down", "up", "side"]):
+				for i in MC.ANIMS[anim]: ok = ok and npc_frame(id, anim, dir, i).get_image().get_used_rect().has_area()
+	for i in SPOTS.size():
+		if SPOTS[i][2] in [-1, 11]: continue
+		save.clock = 0.5; enter(i); await get_tree().process_frame
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 
