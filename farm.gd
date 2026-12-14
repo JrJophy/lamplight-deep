@@ -1302,7 +1302,7 @@ func draw_screen() -> void:
 				for w in walkers:
 					if not w.get("gone", false) and w.p.distance_to(hpos) < 26:
 						var tag: Vector2 = w.p - hub_cam()
-						text(NPCS.CAST[w.c][0], tag.x, tag.y - 33, Color("80e8a0"), 1, true)
+						text(NPCS.CAST[w.c][0], tag.x, tag.y + 3, Color("80e8a0"), 1, true)
 				night_life()
 				clock_face()
 				minimap()
@@ -1352,7 +1352,7 @@ func arrow_head(tip: Vector2, a: float, size: float) -> void:
 
 func nia_box(words: String, y := 124) -> void:
 	panel(Rect2(8, y, 304, 46), Color("1a2038"))
-	hud.draw_texture_rect(npc_frame(300, "talk", "down", int(t * 5) % 4), Rect2(10, y + 1, 44, 44), false)
+	hud.draw_texture_rect_region(npc_frame(300, "talk", "down", int(t * 5) % 4), Rect2(8, y + 2, 48, 44), Rect2(4, 2, 24, 22))
 	text("NIA", 52, y + 5, Color("80e8a0"))
 	var line := ""
 	var row := 0

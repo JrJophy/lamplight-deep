@@ -1981,8 +1981,8 @@ func draw_town(cam_at: Vector2, people: Array) -> void:
 			"egg": if fmod(t + o[2].x, 1.6) < 0.25: draw_rect(Rect2(o[2] - Vector2(1,1), Vector2(3,3)), Color.WHITE)
 			"stall":
 				walker(130, o[2] + Vector2(0, -8), "down", false)
-				for x in [-20, 19]: draw_rect(Rect2(o[2] + Vector2(x, -30), Vector2(2, 30)), INK)
-				for j in 5: draw_rect(Rect2(o[2] + Vector2(-20 + j*8, -34), Vector2(8, 10)), Color("d8502c") if j % 2 == 0 else Color("eeeeee"))
+				for x in [-20, 19]: draw_rect(Rect2(o[2] + Vector2(x, -42), Vector2(2, 42)), INK)
+				for j in 5: draw_rect(Rect2(o[2] + Vector2(-20 + j*8, -46), Vector2(8, 10)), Color("d8502c") if j % 2 == 0 else Color("eeeeee"))
 				draw_rect(Rect2(o[2] + Vector2(-21,-12), Vector2(42,13)), INK)
 				draw_rect(Rect2(o[2] + Vector2(-20,-11), Vector2(40,11)), Color("9a5c34"))
 				for k in 3: draw_texture(tex["f%d" % k], o[2] + Vector2(-19 + k*13, -16))
