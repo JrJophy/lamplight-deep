@@ -136,14 +136,14 @@ void fragment(){
 
 # ---------- save ----------
 func load_game() -> void:
-	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0}
+	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0}
 	if FileAccess.file_exists("user://save.json"):
 		var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 		if d is Dictionary:
 			for k in d:
 				if save.has(k) and (typeof(d[k]) == typeof(save[k]) or (d[k] is float and save[k] is int)):
 					save[k] = d[k]
-	for k in ["coins","level","progress","tank","fins","net","bag","lamp","dmg","rate","range","gun","dives"]:
+	for k in ["coins","level","progress","tank","fins","net","bag","lamp","dmg","rate","range","gun","dives","tut"]:
 		save[k] = int(save[k])
 	for k in ["guns","log","keys","pad"]:
 		save[k] = save[k].map(func(v): return int(v))
@@ -542,6 +542,7 @@ func _process(delta: float) -> void:
 	t += delta
 	msg_t -= delta
 	if state == "dive": dive_step(minf(delta, 0.05))
+	if save.tut >= 0: tut_step()
 	var diving := state == "dive" or state == "pause"
 	dark.visible = diving
 	if diving:
@@ -573,7 +574,7 @@ func dive_step(dt: float) -> void:
 		if r.length() > 0.4:
 			mouse_aim = false
 			face = r.normalized()
-	air -= dt
+	if save.tut < 0: air -= dt
 	hurt -= dt
 	if air <= 0: return fail("OUT OF AIR. HAUL LOST.")
 	if pos.y < 14 and d.y < 0: return surface()
@@ -624,7 +625,7 @@ func catch_in(loop: PackedVector2Array) -> void:
 func enemy_step(dt: float) -> void:
 	var deep: float = pos.y / depth
 	spawn_cd -= dt
-	if spawn_cd <= 0 and pos.y > 120 and enemies.size() < 3 + mini(save.level, 5):
+	if save.tut < 0 and spawn_cd <= 0 and pos.y > 120 and enemies.size() < 3 + mini(save.level, 5):
 		spawn_cd = maxf(1.2, 4.5 - deep*2 - save.level*0.25)
 		var kind := 0
 		var r: float = randf() + deep * 0.6 + save.level * 0.1
@@ -672,6 +673,64 @@ func enemy_step(dt: float) -> void:
 				s.life = 0
 				play("hit")
 	shots = shots.filter(func(s): return s.life > 0)
+
+# ---------- tutorial ----------
+# 0 shore, 1 swim, 2 net, 3 gun, 4 surface, 5 rinse, 6 crate, 7 shop button, 8 shop, -1 done
+func tut_set(n: int) -> void:
+	if save.tut == n: return
+	save.tut = n
+	if n == 3:
+		enemies = [{"p":pos + Vector2(120 if pos.x < WW - 140 else -120, 0),"k":0,"hp":2,"cool":0.0,"flash":0.0,"back":Vector2.ZERO}]
+	write_save()
+
+func tut_step() -> void:
+	match save.tut:
+		0: if state == "dive": tut_set(1)
+		1: if state == "dive" and pos.y > 100: tut_set(2)
+		2: if haul.size() > 0: tut_set(3)
+		3: if enemies.is_empty(): tut_set(4)
+		4:
+			if state == "sort": tut_set(5)
+			elif state == "story" and story_next == "sort": pass
+		5: if state == "sort" and haul.size() > 0 and haul[sel].has("clean"): tut_set(6)
+		6: if state == "summary" or (state == "sort" and earned != 0): tut_set(7)
+		7: if state == "shop": tut_set(8)
+		8: if state != "shop": tut_set(-1)
+	# a lost or abandoned dive starts the lesson again
+	if save.tut >= 1 and save.tut <= 4 and state in ["shore","summary"]: tut_set(0)
+	if save.tut in [5,6] and state in ["shore","summary"]: tut_set(7)
+
+func tut_text() -> String:
+	var touch := last_input == "touch"
+	var pad := last_input == "pad"
+	match save.tut:
+		0: return "WELCOME, DIVER. PRESS DIVE." if state == "shore" else ""
+		1: return "DRAG TO SWIM DOWN." if touch else ("SWIM DOWN WITH THE LEFT STICK. RIGHT STICK TURNS THE LAMP." if pad else "SWIM DOWN WITH WASD. THE MOUSE TURNS YOUR LAMP.")
+		2: return "SWIM A FULL CIRCLE AROUND A LUMP." if touch else ("HOLD A AND CIRCLE A LUMP." if pad else "HOLD CLICK OR SPACE AND SWIM A CIRCLE AROUND A LUMP.")
+		3: return "A PIRANHA! SHINE YOUR LAMP ON IT. YOUR GUN FIRES ITSELF."
+		4: return "NET BAR = WEIGHT. AIR BAR = TIME. NOW SWIM UP TO THE TOP."
+		5: return "YOUR FIND IS CRUSTED. PICK IT AND RINSE IT." if state == "sort" else ""
+		6: return "READ THE CLUE AND WEIGHT, THEN PICK A CRATE."
+		7: return "SELL ENOUGH TO REACH THE GOAL. NOW OPEN THE SHOP." if state == "shore" else ""
+		8: return "BUY AIR, NETS AND GUNS. PRESS BACK WHEN DONE."
+	return ""
+
+func tut_rects() -> Array:
+	match state:
+		"dive": return [Rect2(30,36,260,22), Rect2(268,61,22,11)]
+		"sort": return [Rect2(14,150,262,20), Rect2(280,154,26,12)]
+		"shop": return [Rect2(12,157,160,16), Rect2(284,156,22,14)]
+		_: return [Rect2(40,136,240,22), Rect2(278,161,26,12)]
+
+func draw_tutorial() -> void:
+	var s := tut_text()
+	if s == "" or not state in ["dive","sort","shore","shop"]: return
+	var rs := tut_rects()
+	var box: Rect2 = rs[0]
+	panel(box, Color("1a2038"))
+	var chars := int(box.size.x / 4) - 3
+	para(s, box.get_center().x, box.position.y + (box.size.y/2 - (7 if s.length() > chars else 3)), chars, Color("ffe060"))
+	btn(rs[1], "SKIP", tut_set.bind(-1))
 
 # ---------- drawing ----------
 func _draw() -> void:
@@ -781,6 +840,10 @@ func bar(x: float, y: float, f: float, c: Color) -> void:
 
 func draw_hud() -> void:
 	buttons.clear()
+	draw_screen()
+	if save.tut >= 0: draw_tutorial()
+
+func draw_screen() -> void:
 	match state:
 		"menu":
 			logo(9)
@@ -804,7 +867,11 @@ func draw_hud() -> void:
 			panel(Rect2(14,12,292,156))
 			var lines := ["SWIM DOWN AND CIRCLE FINDS WITH YOUR NET.","TOO HEAVY? PRESS CUT FAST OR SINK.","SWIM UP TO THE TOP TO KEEP YOUR HAUL.","YOUR GUN ONLY SHOOTS WHAT THE LAMP SHOWS.","ON SHORE: RINSE, THEN PICK A CRATE.","TREASURE, SCRAP OR JUNK. LEARN THE CLUES!","","PC: WASD SWIM, MOUSE AIMS THE LAMP","HOLD CLICK OR SPACE: NET   C: CUT   ESC: PAUSE","PAD: STICKS SWIM/AIM, HOLD A: NET, B: CUT","PHONE: DRAG TO SWIM, NET IS ALWAYS OUT"]
 			for i in lines.size(): text(lines[i], 160, 20+i*11, Color.WHITE, 1, true)
-			btn(Rect2(130,148,60,13), "BACK", func(): set_state("menu"))
+			btn(Rect2(90,148,60,13), "BACK", func(): set_state("menu"))
+			btn(Rect2(160,148,80,13), "TUTORIAL", func():
+				save.tut = 0
+				save.seen = true
+				set_state("shore"))
 		"credits":
 			panel(Rect2(50,30,220,120))
 			var lines := ["LAMPLIGHT DEEP","","GAME IDEA AND DIRECTION: JRJOPHY","CODE, ART AND MUSIC: CLAUDE","MADE WITH GODOT ENGINE (MIT LICENCE)","(C) 2014-PRESENT GODOT CONTRIBUTORS"]
@@ -908,7 +975,7 @@ func draw_hud() -> void:
 			bar(20, 13, float(w)/capacity(), Color("e8c060") if w < capacity()*0.85 else Color("ff4040"))
 			text("%d/%d" % [w, capacity()], 84, 13)
 			text("%dM" % int(pos.y/8), 290, 4)
-			if msg_t > 0: text(msg, 160, 28, Color("ffe060"), 1, true)
+			if msg_t > 0 and save.tut < 0: text(msg, 160, 28, Color("ffe060"), 1, true)
 			if pos.y < 90 and haul.size() > 0: text("SWIM UP TO SURFACE", 160, 40, Color.WHITE, 1, true)
 			if overload > 0:
 				text("TOO HEAVY!", 160, 60, Color("ff4040"), 3, true)
@@ -1010,6 +1077,7 @@ func _input(ev: InputEvent) -> void:
 		if k == save.keys[6] or k == KEY_ESCAPE: back()
 		elif state == "dive":
 			if k == save.keys[5]: cut()
+			elif k == KEY_T: tut_set(-1)
 		elif state == "sort" and k in [KEY_Q, KEY_W, KEY_UP]: nav(Vector2.UP)
 		elif state == "sort" and k in [KEY_E, KEY_S, KEY_DOWN]: nav(Vector2.DOWN)
 		elif state == "sort" and k == KEY_R: rinse()
@@ -1025,6 +1093,7 @@ func _input(ev: InputEvent) -> void:
 		if b == save.pad[6]: back()
 		elif state == "dive":
 			if b == save.pad[5]: cut()
+			elif b == JOY_BUTTON_BACK: tut_set(-1)
 		elif b == JOY_BUTTON_A: accept()
 		elif b == JOY_BUTTON_B: back()
 		elif state == "sort" and b == JOY_BUTTON_X: rinse()
@@ -1045,7 +1114,8 @@ func dive_touch(ev: InputEvent) -> void:
 	if ev is InputEventScreenDrag:
 		if ev.index == touch_move: touch_vec = p - touch_from
 	elif ev.pressed:
-		if Rect2(278,14,42,24).has_point(p): set_state("pause")
+		if save.tut >= 0 and tut_text() != "" and tut_rects()[1].grow(5).has_point(p): tut_set(-1)
+		elif Rect2(278,14,42,24).has_point(p): set_state("pause")
 		elif overload > 0 and Rect2(120,74,80,36).has_point(p): cut()
 		elif p.distance_to(Vector2(246,158)) < 16: cut()
 		else:
@@ -1057,6 +1127,7 @@ func dive_touch(ev: InputEvent) -> void:
 
 # ---------- checks ----------
 func self_test() -> void:
+	save.tut = -1
 	var sq: Array = []
 	for p in [Vector2(0,0),Vector2(10,0),Vector2(20,0),Vector2(20,10),Vector2(20,20),Vector2(10,20),Vector2(0,20),Vector2(0,10),Vector2(0,2)]: sq.append(p)
 	var ok := find_loop(sq).size() > 2 and find_loop(sq.slice(0,6)).is_empty()
@@ -1073,11 +1144,20 @@ func self_test() -> void:
 	for i in 12: haul.append({"k":9,"s":0,"memory":false})
 	overload = 0.01; dive_step(0.05)
 	ok = ok and state == "summary"
+	# tutorial walks through every step
+	save.tut = 0; set_state("shore"); start_dive(); tut_step()
+	pos.y = 120; tut_step()
+	haul.append({"k":0,"s":0,"memory":false}); tut_step()
+	ok = ok and save.tut == 3 and enemies.size() == 1
+	enemies.clear(); tut_step(); surface(); tut_step(); rinse(); tut_step()
+	drop_in(1); tut_step(); set_state("shore"); tut_step(); set_state("shop"); tut_step(); set_state("shore"); tut_step()
+	ok = ok and save.tut == -1
 	print("SELFTEST ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 
 func screenshots() -> void:
 	save.seen = true
+	save.tut = 2
 	for s in ["menu","shore","dive","sort","shop","options"]:
 		if s == "dive":
 			start_dive()
