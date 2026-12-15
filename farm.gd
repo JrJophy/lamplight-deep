@@ -365,7 +365,10 @@ func sleep() -> void:
 	var was_night := night() > 0.4
 	var before: float = save.clock
 	super.sleep()
-	if was_night and (before < 0.25 or before > 0.5): new_day()
+	if was_night:
+		for p in f.plots:   # a full night's sleep gives watered crops one extra day
+			if p.crop != "" and (p.wet or raining()): p.age = float(p.age) + grow_rate()
+		if before < 0.25 or before > 0.5: new_day()
 	last_clock = save.clock
 	sky_from = before
 	sky_to = save.clock
@@ -2370,7 +2373,7 @@ func raid_test() -> void:
 		if kind == "wolf": ok = ok and f.logs == 0
 	f = keep
 	save.coins = coins
-	ok = ok and rain_test()
+	ok = ok and rain_test() and sleep_test()
 	print("RAIDTEST ", "PASS" if ok else "FAIL")
 
 func self_test() -> void:
@@ -2636,6 +2639,14 @@ func farm_test() -> void:
 func if_step(w: Dictionary) -> void:
 	var to: Vector2 = w.p + w.v / 30.0
 	if Rect2(hub_cam(), Vector2(W, H)).grow(24).has_point(w.p) and walkable(to): w.p = to
+
+func sleep_test() -> bool:
+	f.plots[0].crop = "tomato"
+	f.plots[0].wet = true
+	f.plots[0].age = 0.0
+	save.clock = 0.82
+	sleep()
+	return is_equal_approx(float(f.plots[0].age), 2 * grow_rate())
 
 func rain_test() -> bool:
 	called_rain = false
