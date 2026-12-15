@@ -36,15 +36,15 @@ const FISH := [["SPRAT",6,1,0.0,"a8c8e0"],["RED SNAPPER",14,2,0.0,"e0604a"],["BL
 const EVENTS := ["","GOLDEN TIDE! RICHER FINDS TODAY.","BLACK WATER. WEAK LAMP, TRIPLE COMBOS.","SHOAL RUSH! FISH EVERYWHERE.","A HUGE SHARK GUARDS A HOARD BELOW."]
 const PEOPLE := ["BAKER ANA","OLD TOMAS","MIRA THE BRIDE","DOCTOR VELL","LITTLE PIP"]
 # door position, label, id (-1 dive, 0-2 gear, 3 aquarium, 4 library, 5 bakery, 6 curios, 7 home, 8 home store, 9/10 neighbours, 11 locked)
-const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,256),"AQUARIUM",3],[Vector2(384,256),"LIBRARY",4],[Vector2(240,380),"DIVE",-1],[Vector2(560,100),"BAKERY",5],[Vector2(544,256),"CURIOS",6],[Vector2(720,100),"MY HOUSE",7],[Vector2(720,256),"HOME STORE",8],[Vector2(880,100),"MARA'S HOUSE",9],[Vector2(840,256),"TOM'S HOUSE",10],[Vector2(980,100),"BANK",18],[Vector2(960,256),"SELL DEPOT",19],[Vector2(1080,100),"SEED SHOP",12],[Vector2(1080,256),"ANIMAL DEALER",13],[Vector2(1200,100),"BLACKSMITH",14],[Vector2(1200,256),"BUTCHER",15],[Vector2(1340,100),"CARPENTER",16],[Vector2(1340,256),"WOOD MILL",17]]
-const TOWN_W := 1520
+const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,256),"AQUARIUM",3],[Vector2(384,256),"LIBRARY",4],[Vector2(240,380),"DIVE",-1],[Vector2(560,100),"BAKERY",5],[Vector2(544,256),"CURIOS",6],[Vector2(720,100),"MY HOUSE",7],[Vector2(720,256),"HOME STORE",8],[Vector2(880,100),"MARA'S HOUSE",9],[Vector2(840,256),"TOM'S HOUSE",10],[Vector2(980,100),"BANK",18],[Vector2(960,256),"SELL DEPOT",19],[Vector2(1080,100),"SEED SHOP",12],[Vector2(1080,256),"ANIMAL DEALER",13],[Vector2(1200,100),"BLACKSMITH",14],[Vector2(1200,256),"BUTCHER",15],[Vector2(1340,100),"CARPENTER",16],[Vector2(1340,256),"WOOD MILL",17],[Vector2(1470,100),"THE PUB",20]]
+const TOWN_W := 1600
 const FOUNTAIN := Vector2(240,139)
 const DAY_SECONDS := 720.0
 # key, label, price, what it does
 const TREATS := {5:[["bread","FISH BREAD",40,"+20S AIR"],["soup","SEAWEED SOUP",50,"SWIM FASTER"],["cake","HONEY CAKE",50,"NET HOLDS +6"]],
 	6:[["charm","LUCKY CHARM",60,"MORE HOARDS"],["oil","LAMP OIL",45,"LONGER LAMP"]]}
 const DECOR := [["RUG",80],["POT PLANT",60],["PAINTING",150],["FLOOR LAMP",120],["BIG BED",250],["FISH TANK",300],["GOLD TROPHY",500]]
-const ROOFS := ["c05830","3c6894","a83c34","2f8088","74508c","","d07830","8c4470","a84030","c89030","b85870","4c7090","6c7080","8c6040","4c8048","b07838","585868","a84850","806040","508070"]
+const ROOFS := ["c05830","3c6894","a83c34","2f8088","74508c","","d07830","8c4470","a84030","c89030","b85870","4c7090","6c7080","8c6040","4c8048","b07838","585868","a84850","806040","508070","8c3848"]
 const LAMPS := [Vector2(160,126), Vector2(320,126), Vector2(480,126), Vector2(640,126), Vector2(830,126), Vector2(930,126), Vector2(1030,126), Vector2(1140,126), Vector2(160,282), Vector2(315,282), Vector2(465,282), Vector2(625,282), Vector2(780,282), Vector2(900,282), Vector2(1020,282), Vector2(1140,282), Vector2(205,326), Vector2(276,326), Vector2(1260,126), Vector2(1420,126), Vector2(1260,282), Vector2(1420,282)]
 const BUSHES := [Vector2(34,184),Vector2(150,62),Vector2(175,196),Vector2(320,70),Vector2(316,224),Vector2(470,196),Vector2(490,66),Vector2(612,186),Vector2(605,310),Vector2(40,318),Vector2(160,318),Vector2(322,320),Vector2(462,316),Vector2(180,70)]
 # one-time secrets: position, coins, words
@@ -2865,7 +2865,7 @@ func self_test() -> void:
 	ok = ok and capacity() == 16 + save.bag * 5 + 6 and air == max_air() + 25 and save.cake == 0
 	boost = {}
 	for i in SPOTS.size():
-		if SPOTS[i][2] in [-1, 11, 18, 19]: continue
+		if SPOTS[i][2] in [-1, 11, 18, 19, 20]: continue
 		enter(i); ipos = Vector2(78, 100) if SPOTS[i][2] == 7 else Vector2(160, 92); use_room(); draw_probe(i)
 	save.eggs = []; save.coins = 0; hpos = EGGS[0][0]; set_state("shore"); interact(); interact()
 	ok = ok and save.coins == 150 and save.eggs == [0]

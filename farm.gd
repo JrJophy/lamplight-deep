@@ -11,12 +11,22 @@ const VALUE := {"carrot": 16, "potato": 24, "tomato": 32, "cabbage": 48, "milk":
 const LOG_PRICE := 8
 const BANK := 18
 const DEPOT := 19
+const PUB := 20
+# the pub job keeps its old save key, "woodcutter": the publican cuts their own firewood
+const TITLES := {"woodcutter": "PUB"}
+# who runs each business until you buy it: seller, price
+const SELLERS := {"fisher": ["OLD TOMAS", 600], "farmer": ["CHEF MOSS", 800], "rancher": ["MARA", 1200], "woodcutter": ["BARNABY", 1500]}
+const HEAD_START := 0.1   # how far the seller had got before you bought in
+# dish: what goes in the pot. Every pot also burns one log.
+const DISHES := {"VEG SOUP": {"carrot": 2}, "OMELETTE": {"egg": 2}, "BAKED POTATO": {"potato": 1, "milk": 1}, "CHEESE PLATE": {"cheese": 1, "tomato": 1}, "HONEY MEAD": {"honey": 1}}
+const SAPLING_CHANCE := 0.6
+const REGROW_DAYS := 4   # a planted sapling needs one
 # per profession, one a day in turn: what is counted, target, reward, words
 const MISSIONS := {
 	"fisher": [["fish", 3, 40, "CATCH 3 FISH"], ["fish", 6, 90, "CATCH 6 FISH"], ["dive", 2, 50, "MAKE 2 DIVES"]],
 	"farmer": [["harvest", 3, 50, "HARVEST 3 CROPS"], ["plant", 4, 40, "PLANT 4 SEEDS"], ["water", 6, 40, "WATER 6 PLOTS"]],
 	"rancher": [["collect", 4, 60, "COLLECT 4 GOODS"], ["collect", 8, 110, "COLLECT 8 GOODS"], ["feed", 4, 40, "FEED 4 ANIMALS"]],
-	"woodcutter": [["logs", 6, 40, "SELL 6 LOGS"], ["chop", 3, 50, "CHOP 3 TREES"], ["chop", 5, 90, "CHOP 5 TREES"]]}
+	"woodcutter": [["logs", 6, 40, "SELL 6 LOGS"], ["chop", 3, 50, "CHOP 3 TREES"], ["serve", 3, 90, "SERVE 3 DISHES"]]}
 # borrow, pay back
 const LOANS := [[200, 240], [500, 600], [1000, 1200]]
 const LOAN_DAYS := 7
@@ -270,8 +280,8 @@ func new_farm() -> void:
 	var plots: Array = []
 	for i in PLOTS: plots.append({"owned": false, "soil": 0, "crop": "", "age": 0.0, "wet": false, "fert": false})
 	f = {"paths": [], "day": 1, "barn": {}, "plots": plots, "seeds": {}, "fert": 0, "tools": {"hoe": 30, "can": 40, "sickle": 30, "hammer": 10, "axe": 40},
-		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0},
-		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}, "loan": {}, "notice": "", "ban": 0, "tally": {}, "pets": {}, "cat_food": 0, "dog_food": 0, "scarecrow": 0, "sprinkler": 0, "compost": 0, "raid": {}}
+		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0, "pub": 0},
+		"bought": [], "served": 0, "saplings": 0, "owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}, "loan": {}, "notice": "", "ban": 0, "tally": {}, "pets": {}, "cat_food": 0, "dog_food": 0, "scarecrow": 0, "sprinkler": 0, "compost": 0, "raid": {}}
 
 func load_farm() -> void:
 	if testing() or not FileAccess.file_exists(farm_file(slot)): return
@@ -284,7 +294,7 @@ func load_farm() -> void:
 	f.day = int(f.day)
 	f.guide = int(f.guide)
 	f.arrow = int(f.arrow)
-	for k in ["feed", "horse_feed", "logs", "wagon", "horse", "horse_fed"]: f[k] = int(f[k])
+	for k in ["served", "saplings", "feed", "horse_feed", "logs", "wagon", "horse", "horse_fed"]: f[k] = int(f[k])
 
 func write_save() -> void:
 	if testing(): return
@@ -345,7 +355,7 @@ func new_day() -> void:
 	f.today = {}
 	f.tally = {}
 	loan_day()
-	f.sold = {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0}
+	f.sold = {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0, "pub": 0}
 	var rain := raining()
 	for p in f.plots:
 		if p.crop != "":
@@ -392,17 +402,31 @@ func progress(p: String) -> float:
 		for k in ["hoe", "can", "sickle", "hammer"]: worn += 1 if f.tools[k] > 0 else 0
 		parts = [f.grown.size() / 4.0, f.earned.farmer / 3000.0, worn / 4.0 * minf(1.0, f.grown.size() / 2.0)]
 	elif p == "woodcutter":
-		parts = [f.wagon / 3.0, f.earned.woodcutter / 3000.0, horse_level() / 3.0]
+		parts = [f.served / 40.0, f.earned.woodcutter / 3000.0, f.wagon / 3.0]
 	else:
 		parts = [f.kept.size() / 5.0, f.earned.rancher / 3000.0, float(f.cheesemaker)]
-	return (minf(1, parts[0]) + minf(1, parts[1]) + minf(1, parts[2])) / 3.0
+	var done: float = (minf(1, parts[0]) + minf(1, parts[1]) + minf(1, parts[2])) / 3.0
+	return HEAD_START + (1.0 - HEAD_START) * done if p in f.bought else done
 
-# a new way of life is offered once the latest career is half way
+func job_title(p: String) -> String: return TITLES.get(p, p.to_upper())
+
+# the first business still in somebody else's hands
 func offer() -> String:
-	if f.paths.is_empty() or progress(f.paths[-1]) < 0.5: return ""
+	if f.paths.is_empty(): return ""
 	for p in PATHS:
 		if not has_path(p): return p
 	return ""
+
+func buy_path(p: String) -> void:
+	var price: int = SELLERS[p][1]
+	if has_path(p): return
+	if save.coins < price: return say("%s: COME BACK WITH %d COINS." % [SELLERS[p][0], price])
+	save.coins -= price
+	f.bought.append(p)
+	add_path(p)
+	say("%s: IT IS YOURS. LOOK AFTER IT." % SELLERS[p][0])
+	play("win")
+	set_state("shore")
 
 func add_path(p: String) -> void:
 	if f.paths.is_empty():
@@ -480,7 +504,8 @@ func plot_here() -> int:
 
 func in_forest(p: Vector2) -> bool: return FORESTS.any(func(r_): return r_.has_point(p))
 
-func alive(i: int) -> bool: return f.day - int(f.chopped.get(str(i), -9)) >= 2   # trees grow back
+func alive(i: int) -> bool: return f.day - int(f.chopped.get(str(i), -99)) >= REGROW_DAYS   # trees grow back
+func planted(i: int) -> bool: return not alive(i) and f.day - int(f.chopped.get(str(i), -99)) == REGROW_DAYS - 1
 
 func walkable(p: Vector2) -> bool:
 	var on_bridge := BRIDGE.has_point(hpos)
@@ -532,10 +557,27 @@ func tree_near() -> int:
 		if trees[i].distance_to(hpos) < 20 and alive(i): return i
 	return -1
 
+# a bare stump close by that could take a sapling
+func stump_near() -> int:
+	if not has_path("woodcutter") or not in_forest(hpos) or int(f.saplings) <= 0: return -1
+	for i in trees.size():
+		if trees[i].distance_to(hpos) < 20 and not alive(i) and not planted(i): return i
+	return -1
+
+func plant_sapling() -> void:
+	var i := stump_near()
+	if i < 0: return
+	f.chopped[str(i)] = int(f.day) - (REGROW_DAYS - 1)
+	f.saplings = int(f.saplings) - 1
+	say("PLANTED. IT WILL STAND AGAIN TOMORROW.")
+	play("net")
+	write_save()
+
 func farm_action() -> String:
 	if wolf != Vector2.INF and wolf.distance_to(hpos) < 34 and has_path("woodcutter"): return "SWING AXE (X)"
 	if hpos.y >= 8: return ""
 	if tree_near() >= 0: return "CUTTING..." if chop > 0 else "CUT TREE (X)"
+	if stump_near() >= 0: return "PLANT SAPLING (X)"
 	if field_action() != "": return field_action()
 	if PENS.values().any(func(pen): return pen.grow(12).has_point(hpos)): return "LOOK AFTER ANIMALS"
 	if hpos.distance_to(BARN_DOOR) < 30: return "OPEN THE BARN"
@@ -560,6 +602,7 @@ func interact() -> void:
 		play("snap")
 		return say("THE WOLF RUNS OFF.")
 	if what.begins_with("CUT"): return start_chop()
+	if what == "PLANT SAPLING (X)": return plant_sapling()
 	if what.begins_with("LOOK"): return set_state("ranch")
 	if what.begins_with("OPEN"): return set_state("barn")
 	if not job.is_empty(): return
@@ -756,7 +799,9 @@ func start_chop() -> void:
 func fell() -> void:
 	f.chopped[str(chop_tree)] = int(f.day)
 	f.logs = mini(log_room(), int(f.logs) + 2)
-	say("TIMBER! LOGS %d/%d" % [f.logs, log_room()])
+	var drop := randf() < SAPLING_CHANCE
+	if drop: f.saplings = int(f.saplings) + 1
+	say("TIMBER! LOGS %d/%d%s" % [f.logs, log_room(), "  +1 SAPLING" if drop else ""])
 	play_act("cheer", 0.8)
 	play("win")
 	bump("chop", 1)
@@ -775,6 +820,54 @@ func sell_logs() -> void:
 	play("coin")
 	write_save()
 
+# ---------- the pub ----------
+# what the pot still lacks, at the supplier's price
+func shortfall(dish: String) -> int:
+	var cost := 0
+	for item in DISHES[dish]: cost += maxi(0, DISHES[dish][item] - have(item)) * int(VALUE[item] * 1.25)
+	if int(f.logs) == 0: cost += int(LOG_PRICE * 1.25)
+	return cost
+
+func dish_pay(dish: String) -> int:
+	var pay := LOG_PRICE * 2
+	for item in DISHES[dish]: pay += DISHES[dish][item] * VALUE[item] * 2
+	return pay
+
+func serve(dish: String) -> void:
+	if not has_path("woodcutter"): return
+	if int(f.sold.get("pub", 0)) >= CAP: return say("THE REGULARS HAVE EATEN. COME BACK TOMORROW.")
+	var cost := shortfall(dish)
+	if save.coins < cost: return say("YOU NEED %d COINS FOR SUPPLIES." % cost)
+	save.coins -= cost
+	for item in DISHES[dish]: f.barn[item] = maxi(0, have(item) - DISHES[dish][item])
+	f.logs = maxi(0, int(f.logs) - 1)
+	var pay := dish_pay(dish)
+	save.coins += pay
+	f.sold.pub = int(f.sold.get("pub", 0)) + pay
+	f.earned.woodcutter = int(f.earned.woodcutter) + pay
+	f.served = int(f.served) + 1
+	say("%s SERVED! +%d" % [dish, pay])
+	bump("serve", 1)
+	play("coin")
+	write_save()
+
+func pub_screen() -> void:
+	panel(Rect2(8, 8, 304, 164))
+	text("THE PUB   COINS %d" % save.coins, 160, 14, Color("ffd850"), 1, true)
+	if not has_path("woodcutter"):
+		text("BARNABY RUNS THIS PUB.", 160, 60, Color.WHITE, 1, true)
+		text("YOURS FOR %d COINS, STOVE AND ALL." % SELLERS.woodcutter[1], 160, 74, Color("80e8a0"), 1, true)
+		btn(Rect2(90, 100, 140, 16), "BUY THE PUB", buy_path.bind("woodcutter"))
+	else:
+		text("SERVED %d   LOGS %d" % [f.served, f.logs], 160, 26, Color("80e8a0"), 1, true)
+		var y := 36
+		for dish in DISHES:
+			var needs: Array = DISHES[dish].keys().map(func(item): return "%d %s" % [DISHES[dish][item], item.to_upper()])
+			var cost := shortfall(dish)
+			btn(Rect2(14, y, 292, 13), "%s: %s  +%d%s" % [dish, " ".join(needs), dish_pay(dish), "  BUY %d" % cost if cost > 0 else ""], serve.bind(dish))
+			y += 17
+	btn(Rect2(110, 153, 100, 14), "LEAVE", back)
+
 func feed_horse() -> void:
 	if int(f.horse) == 0 or int(f.horse_feed) <= 0: return
 	f.horse_feed = int(f.horse_feed) - 1
@@ -788,9 +881,9 @@ func asleep() -> bool: return save.clock >= 23.0 / 24 or save.clock < 0.25
 
 func enter(i: int) -> void:
 	if asleep() and SPOTS[i][2] != 7: return say("THEY ARE ASLEEP. COME BACK AFTER 06:00.")
-	if SPOTS[i][2] in [BANK, DEPOT]:
+	if SPOTS[i][2] in [BANK, DEPOT, PUB]:
 		play("click")
-		return set_state("bank" if SPOTS[i][2] == BANK else "depot")
+		return set_state({BANK: "bank", DEPOT: "depot", PUB: "pub"}[SPOTS[i][2]])
 	super.enter(i)
 
 func home_of(p: Vector2) -> Vector2:
@@ -1107,7 +1200,7 @@ func missions_screen() -> void:
 	for path in f.paths:
 		var m := mission(path)
 		var got := mini(int(f.tally.get(path, 0)), m[1])
-		text(path.to_upper(), 20, y, Color("80e8a0"))
+		text(job_title(path), 20, y, Color("80e8a0"))
 		text(m[3], 20, y + 10, Color.WHITE)
 		text("DONE" if got >= m[1] else "%d/%d  +%d" % [got, m[1], m[2]], 240, y + 10, Color("ffd850"))
 		y += 26
@@ -1731,7 +1824,10 @@ func town_extras(list: Array) -> void:
 			else:
 				draw_rect(Rect2(p + Vector2(-5, -4), Vector2(10, 7)), INK)
 				draw_rect(Rect2(p + Vector2(-4, -3), Vector2(8, 5)), Color("8a5a30"))
-				draw_rect(Rect2(p + Vector2(-2, -3), Vector2(4, 2)), Color("d8a868"))])
+				draw_rect(Rect2(p + Vector2(-2, -3), Vector2(4, 2)), Color("d8a868"))
+				if planted(i):
+					draw_rect(Rect2(p + Vector2(-1, -10), Vector2(2, 8)), Color("6b3f22"))
+					for leaf in [Vector2(-5, -12), Vector2(1, -12), Vector2(-2, -16)]: draw_rect(Rect2(p + leaf, Vector2(4, 4)), Color("68c850"))])
 	if state == "shore" and has_path("woodcutter"):
 		var back_of: Vector2 = -{"left": Vector2.LEFT, "right": Vector2.RIGHT, "up": Vector2.UP, "down": Vector2.DOWN}[hdir]
 		var cart := hpos + back_of * 18
@@ -1899,7 +1995,7 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO)
 		draw_rect(Rect2(0, 0, W, H), Color("182048"))
 		return
-	if state in ["friend", "bank", "depot", "missions"]:
+	if state in ["friend", "bank", "depot", "missions", "pub"]:
 		draw_set_transform(Vector2.ZERO)
 		draw_rect(Rect2(0, 0, W, H), Color("2c5848"))
 		return
@@ -1972,13 +2068,14 @@ func clock_face() -> void:
 	text(clock_text(), 45, 24)
 	text("$%d" % save.coins, 8, 41, Color("ffe060"))
 	panel(Rect2(3, 49, 74, 4 + 8 * f.paths.size()), Color("1a2038"))
-	for i in f.paths.size(): text(f.paths[i].to_upper(), 40, 52 + i * 8, Color("80e8a0"), 1, true)
+	for i in f.paths.size(): text(job_title(f.paths[i]), 40, 52 + i * 8, Color("80e8a0"), 1, true)
 
 func draw_screen() -> void:
 	match state:
 		"friend": friend_screen()
 		"bank": bank_screen()
 		"depot": depot_screen()
+		"pub": pub_screen()
 		"missions": missions_screen()
 		"inside":
 			var near := near_display()
@@ -2034,16 +2131,19 @@ func draw_screen() -> void:
 			var o := offer()
 			text("A NEW WAY OF LIFE" if adding else "HOW WILL YOU LIVE?", 160, 17, Color("ffd850"), 2, true)
 			var y := 32
-			for c in [["fisher", "FISHER - BOAT, NET, SPEARGUN"], ["farmer", "FARMER - A FIELD AND SEEDS"], ["rancher", "RANCHER - COWS, HENS AND BEES"], ["woodcutter", "WOODCUTTER - AN AXE AND THE FOREST"]]:
-				if adding and c[0] != o: continue
-				btn(Rect2(50, y, 220, 17), c[1], func():
+			for c in [["fisher", "FISHER - BOAT, NET, SPEARGUN"], ["farmer", "FARMER - A FIELD AND SEEDS"], ["rancher", "RANCHER - COWS, HENS AND BEES"], ["woodcutter", "PUB - A STOVE, AN AXE AND THE FOREST"]]:
+				if adding and has_path(c[0]): continue
+				btn(Rect2(30, y, 260, 17), "BUY %s FROM %s - %d" % [job_title(c[0]), SELLERS[c[0]][0], SELLERS[c[0]][1]] if adding else c[1], func():
+					if adding:
+						buy_path(c[0])
+						return
 					add_path(c[0])
 					set_state("shore"))
 				y += 20
 			if adding: btn(Rect2(130, 148, 60, 14), "NOT NOW", func(): set_state("shore"))
 		"help":
 			panel(Rect2(10,6,300,168))
-			for i in 4: btn(Rect2(16 + i*73, 11, 70, 14), PATHS[i].to_upper(), func(): help_tab = i, help_tab == i)
+			for i in 4: btn(Rect2(16 + i*73, 11, 70, 14), job_title(PATHS[i]), func(): help_tab = i, help_tab == i)
 			for i in HELP[help_tab].size(): text(HELP[help_tab][i], 160, 36 + i*13, Color.WHITE, 1, true)
 			text("A: CHOOSE    X / B: BACK    Y: THIS HELP", 160, 120, Color("a8c0e0"), 1, true)
 			btn(Rect2(92, 132, 136, 14), "GUIDE STYLE: " + GUIDES[f.arrow], next_guide)
@@ -2116,12 +2216,12 @@ func draw_screen() -> void:
 						write_save())
 				clock_face()
 				minimap()
-				if has_path("woodcutter"): text("LOGS %d/%d" % [f.logs, log_room()], 40, 57 + 8 * f.paths.size(), Color("e8c080"), 1, true)
+				if has_path("woodcutter"): text("LOGS %d/%d  S%d" % [f.logs, log_room(), f.saplings], 40, 57 + 8 * f.paths.size(), Color("e8c080"), 1, true)
 				btn(Rect2(3, 66 + 8 * f.paths.size(), 74, 12), "MISSIONS %d/%d" % [missions_done(), f.paths.size()], func(): set_state("missions"))
 				var what := farm_action()
 				if what != "": btn(Rect2(90, 142, 140, 16), what, interact)
 				field_hud()
-				if offer() != "": btn(Rect2(4, 114, 74, 13), "AN OFFER...", func(): set_state("paths"))
+				if offer() != "": btn(Rect2(4, 114, 74, 13), "FOR SALE...", func(): set_state("paths"))
 				if guide_on() and f.guide < steps().size(): draw_guide()
 	if guide_on():
 		var hint: String = {"inside": "STEP ON A STAND AND PRESS A TO BUY. WALK OUT THE DOOR.", "store": "PICK SOMETHING TO BUY IT. PRESS X TO GO BACK.", "ranch": "FEED ALL FIRST, THEN COLLECT WHAT IS READY. X GOES BACK.", "barn": "PICK PRODUCE TO SELL IT, OR KEEP IT. X GOES BACK.", "shop": "BETTER GEAR COSTS COINS. PRESS X TO GO BACK."}.get(state, "")
@@ -2129,7 +2229,7 @@ func draw_screen() -> void:
 			hud.draw_rect(Rect2(0, 169, W, 11), Color("1a2038"))
 			text("NIA: " + hint, 160, 172, Color("80e8a0"), 1, true)
 	if state == "paths":
-		var about := ["DIVE FOR FISH AND TREASURE WITH A NET.", "GROW CROPS IN YOUR OWN FIELD.", "KEEP COWS, HENS AND BEES. SELL MILK, EGGS AND HONEY.", "CUT TREES AND SELL LOGS. MIND THE WOLVES."]
+		var about := ["DIVE FOR FISH AND TREASURE WITH A NET.", "GROW CROPS IN YOUR OWN FIELD.", "KEEP COWS, HENS AND BEES. SELL MILK, EGGS AND HONEY.", "COOK AND SERVE AT THE PUB. CUT FIREWOOD. MIND THE WOLVES."]
 		if f.paths.is_empty() and focus < about.size(): nia_box("CHOOSE YOUR LIFE. " + about[focus], 133)
 	if sky_playing() and t >= sky_at + SKY_WAIT: draw_sky()
 	if state in ["shore", "dive"]: weather()
@@ -2280,7 +2380,7 @@ func back() -> void:
 	match state:
 		"help": set_state(help_from)
 		"saves": set_state("menu")
-		"ranch", "barn", "paths", "friend", "bank", "depot", "missions": set_state("shore")
+		"ranch", "barn", "paths", "friend", "bank", "depot", "missions", "pub": set_state("shore")
 		"store": set_state("inside")
 		_: super.back()
 
@@ -2299,7 +2399,7 @@ func _input(ev: InputEvent) -> void:
 		type_letter(char(ev.keycode).to_lower())
 	if state == "shore" and ((ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_X) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_X)):
 		var what := farm_action()
-		if what.begins_with("CUT") or what.begins_with("SWING"): return interact()
+		if what.begins_with("CUT") or what.begins_with("SWING") or what == "PLANT SAPLING (X)": return interact()
 	if state == "shore" and hpos.y < 0 and hpos.x > 576 and hpos.x < 1032:
 		if (ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_Q) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_X):
 			seed_sel = (seed_sel + 1) % CROPS.size()
@@ -2320,7 +2420,7 @@ func _input(ev: InputEvent) -> void:
 			return call_help()
 		if not state in ["menu", "shore", "inside", "dive", "pause", "sort", "boss"] and ((key and ev.physical_keycode == KEY_X) or (pad and ev.button_index == JOY_BUTTON_X)):
 			return close_screen()
-	if state in ["ranch", "barn", "store", "saves", "paths", "friend", "bank", "depot", "missions"] and ((ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_ESCAPE) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_B)):
+	if state in ["ranch", "barn", "store", "saves", "paths", "friend", "bank", "depot", "missions", "pub"] and ((ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_ESCAPE) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_B)):
 		return set_state("inside" if state == "store" else ("menu" if state == "saves" else "shore"))
 	super._input(ev)
 
@@ -2390,7 +2490,7 @@ func farm_test() -> void:
 	save.tut = -1
 	var ok := true
 	add_path("farmer")
-	ok = ok and f.plots[0].owned and not f.plots[9].owned and offer() == "" and f.career == "farmer"
+	ok = ok and f.plots[0].owned and not f.plots[9].owned and offer() == "fisher" and f.career == "farmer"
 	# walk from the town path, up the lane, into the field
 	var route := true
 	for y in range(130, -30, -2): route = route and walkable(Vector2(788, y))
@@ -2441,7 +2541,7 @@ func farm_test() -> void:
 	fail("OUT OF AIR. HAUL LOST."); ok = ok and stowed.is_empty() and haul.is_empty()
 	# furniture is solid, doors open by walking up, every room draws
 	for i in SPOTS.size():
-		if SPOTS[i][2] in [-1, 11, BANK, DEPOT]: continue
+		if SPOTS[i][2] in [-1, 11, BANK, DEPOT, PUB]: continue
 		enter(i)
 		for o in FURN.get(SPOTS[i][2], []): ok = ok and solid_in_room(Vector2(o[1] + o[3]/2, o[2] + o[4]/2))
 		ok = ok and not solid_in_room(Vector2(160, 92)) and not solid_in_room(Vector2(160, 150))
@@ -2467,7 +2567,10 @@ func farm_test() -> void:
 	save.clock = 0.5; set_state("shore"); hpos = trees[0] + Vector2(12, 0)
 	ok = ok and tree_near() == 0 and farm_action() == "CUT TREE (X)" and not walkable(trees[0])
 	interact(); forest_step(2.0); ok = ok and f.logs == 2 and not alive(0) and log_room() == 2
-	f.day += 2; ok = ok and alive(0)
+	f.saplings = 1; ok = ok and farm_action() == "PLANT SAPLING (X)"
+	interact(); ok = ok and f.saplings == 0 and planted(0)
+	f.day += 1; ok = ok and alive(0)
+	ok = ok and pub_test()
 	f.wagon = 1; ok = ok and log_room() == 10
 	f.horse = 1; ok = ok and log_room() == 15
 	f.wagon = 3; f.horse_fed = 10; ok = ok and log_room() == 25
@@ -2503,14 +2606,14 @@ func farm_test() -> void:
 	wear_look("female"); set_state("shore"); ok = ok and state != "who"
 	# every NPC in town has a look and all their animations draw
 	for i in SPOTS.size():
-		if not SPOTS[i][2] in [-1, 7, 11, BANK, DEPOT]: ok = ok and NPCS.CAST.has(100 + SPOTS[i][2])
+		if not SPOTS[i][2] in [-1, 7, 11, BANK, DEPOT, PUB]: ok = ok and NPCS.CAST.has(100 + SPOTS[i][2])
 	for i in BUYERS.size(): ok = ok and NPCS.CAST.has(200 + i)
 	for id in NPCS.CAST:
 		for anim in MC.NPC_ANIMS:
 			for dir in (["side"] if anim in MC.SIDE_ONLY else ["down", "up", "side"]):
 				for i in MC.ANIMS[anim]: ok = ok and npc_frame(id, anim, dir, i).get_image().get_used_rect().has_area()
 	for i in SPOTS.size():
-		if SPOTS[i][2] in [-1, 11, BANK, DEPOT]: continue
+		if SPOTS[i][2] in [-1, 11, BANK, DEPOT, PUB]: continue
 		save.clock = 0.5; enter(i); await get_tree().process_frame
 	# routines: every spot can be stood on, and an on-screen villager gets there
 	set_state("shore")
@@ -2642,6 +2745,21 @@ func farm_test() -> void:
 func if_step(w: Dictionary) -> void:
 	var to: Vector2 = w.p + w.v / 30.0
 	if Rect2(hub_cam(), Vector2(W, H)).grow(24).has_point(w.p) and walkable(to): w.p = to
+
+func pub_test() -> bool:
+	var keep := f.duplicate(true)
+	var coins: int = save.coins
+	f.paths = ["farmer"]; f.bought = []; f.barn = {}; f.logs = 0; f.served = 0; f.sold.pub = 0
+	save.coins = 100; buy_path("woodcutter")
+	var ok: bool = not has_path("woodcutter") and save.coins == 100   # too poor
+	save.coins = 1600; buy_path("woodcutter")
+	ok = ok and has_path("woodcutter") and save.coins == 100 and progress("woodcutter") >= HEAD_START
+	var cost := shortfall("VEG SOUP")
+	serve("VEG SOUP")
+	ok = ok and f.served == 1 and save.coins >= 100 - cost + dish_pay("VEG SOUP")
+	f = keep
+	save.coins = coins
+	return ok
 
 func sleep_test() -> bool:
 	f.plots[0].crop = "tomato"

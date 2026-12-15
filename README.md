@@ -30,4 +30,4 @@ Built with Godot 4.8 (MIT). Art and music are generated in code (`main.gd`).
 Check: `godot --headless -- --test`
 
 ## Careers, farm and seasons
-Pick fisher, farmer or rancher. The farm is up the lane beside your house. Days last 12 minutes, seasons 7 days. Three save slots under SAVE FILES.
+Pick fisher, farmer, rancher or pub. The others are run by townsfolk until you buy them (they come about 10% built). The pub cooks dishes from your goods or bought supplies; its owner also cuts firewood. Felled trees often drop saplings (60%) to replant on the stumps. The farm is up the lane beside your house. Days last 12 minutes, seasons 7 days. Three save slots under SAVE FILES.
