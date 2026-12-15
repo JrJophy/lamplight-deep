@@ -316,19 +316,22 @@ func slot_text(n: int) -> String:
 	return "SLOT %d - DAY %d  $%d  %s" % [n, day, int(a.get("coins", 0)) if a is Dictionary else 0, job]
 
 # ---------- calendar ----------
-func season() -> int: return ((int(f.day) - 1) / 7) % 3
-var called_rain := false   # typed cheat, not saved
+func season() -> int: return called if called >= 0 else ((int(f.day) - 1) / 7) % 3
+var called := -1   # weather typed by name (cheat, not saved); -1 follows the calendar
 var typed := ""
-func raining() -> bool: return called_rain or season() == 1
+func raining() -> bool: return season() == 1
+# type "summer", "rain" or "winter"; the same name again goes back to the calendar
 func type_letter(c: String) -> void:
-	typed = (typed + c).right(4)
-	if typed != "rain": return
-	typed = ""
-	called_rain = not called_rain
-	if called_rain and not f.is_empty():
-		for p in f.plots:
-			if p.crop != "": p.wet = true
-	say("HERE COMES THE RAIN!" if called_rain else "THE SKY CLEARS.")
+	typed = (typed + c).right(6)
+	for pair in [["summer", 0], ["rain", 1], ["winter", 2]]:
+		if not typed.ends_with(pair[0]): continue
+		typed = ""
+		called = -1 if called == pair[1] else pair[1]
+		if raining() and not f.is_empty():
+			for p in f.plots:
+				if p.crop != "": p.wet = true
+		say("THE WEATHER TURNS: %s." % SEASONS[season()])
+		return
 
 func mult(kind: int) -> float: return YIELD[season()][kind]
 
@@ -2649,11 +2652,13 @@ func sleep_test() -> bool:
 	return is_equal_approx(float(f.plots[0].age), 2 * grow_rate())
 
 func rain_test() -> bool:
-	called_rain = false
-	for c in "rains": type_letter(c)
-	var on := called_rain and raining()
-	for c in "rain": type_letter(c)
-	return on and not called_rain
+	var real := season()
+	var ok := true
+	for pair in [["summer", 0], ["rains", 1], ["winter", 2]]:
+		for c in pair[0]: type_letter(c)
+		ok = ok and season() == pair[1]
+	for c in "winter": type_letter(c)
+	return ok and season() == real
 
 func raid_shots() -> void:
 	for kind in ["dove", "eagle", "wolf"]:
