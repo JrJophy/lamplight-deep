@@ -14,6 +14,10 @@ The town is a walkable top-down map: gear, net and gun shops, an aquarium, a log
 
 Sealed hoards take three cracks to open, each 100 m hides a landmark, your depth record is marked in the water, and controllers vibrate (Options: VIBE).
 
+**Shark fight:** swim close to a huge shark to start a fight in an open arena. You only move: your gun fires by itself. Survive the 20 second wave of goons, then beat the boss. Every 6 gems, pick a reward card (slow, extra shot, power or heal). It shows up on some dives ("A HUGE SHARK" event).
+
+Every job has a boss that first shows up 3 game days after you take the job and returns 3 days after each fight: the shark under the pier (fisher), the dove king in your field (farmer), a giant eagle at your pens (rancher) and the great wolf in the forest (woodcutter). `-- --boss`, `-- --boss=dove`, `-- --boss=eagle` and `-- --boss=wolf` start straight in a fight without saving.
+
 Sprites live in `assets/sprites.png` (our own art). Edit it to reskin, or rebuild it with `godot --headless -- --sheet`.
 
 Search the bushes and corners of town for hidden coins.

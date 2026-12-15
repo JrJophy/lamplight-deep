@@ -99,6 +99,7 @@ func _ready() -> void:
 		DirAccess.remove_absolute("user://save2.json")
 	new_farm()
 	load_farm()
+	for p in f.paths: f.raid.get_or_add(p, int(f.day) + RAID_DAYS)
 	if testing(): f.gender = "male"
 	if testing():
 		f.paths = ["fisher"]
@@ -129,15 +130,18 @@ func _ready() -> void:
 	if f.gender != "": wear_look(f.gender)
 	if "--mcsheet" in args: export_character()
 	last_clock = save.clock
+	for a in args:
+		if a.begins_with("--boss="): raid_demo.call_deferred(a.get_slice("=", 1))
 	if "--test2" in args: farm_test()
 	elif "--shots2" in args: farm_shots()
+	elif "--shots3" in args: raid_shots()
 	if Engine.has_meta("start"):
 		Engine.remove_meta("start")
 		play_start()
 
 func testing() -> bool:
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--test") or a.begins_with("--shots") or a in ["--sheet", "--mcsheet"]: return true
+		if a.begins_with("--test") or a.begins_with("--shots") or a.begins_with("--boss") or a in ["--sheet", "--mcsheet"]: return true
 	return false
 
 # ---------- the main character ----------
@@ -267,7 +271,7 @@ func new_farm() -> void:
 	for i in PLOTS: plots.append({"owned": false, "soil": 0, "crop": "", "age": 0.0, "wet": false, "fert": false})
 	f = {"paths": [], "day": 1, "barn": {}, "plots": plots, "seeds": {}, "fert": 0, "tools": {"hoe": 30, "can": 40, "sickle": 30, "hammer": 10, "axe": 40},
 		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0},
-		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}, "loan": {}, "notice": "", "ban": 0, "tally": {}, "pets": {}, "cat_food": 0, "dog_food": 0, "scarecrow": 0, "sprinkler": 0, "compost": 0}
+		"owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}, "loan": {}, "notice": "", "ban": 0, "tally": {}, "pets": {}, "cat_food": 0, "dog_food": 0, "scarecrow": 0, "sprinkler": 0, "compost": 0, "raid": {}}
 
 func load_farm() -> void:
 	if testing() or not FileAccess.file_exists(farm_file(slot)): return
@@ -387,6 +391,7 @@ func add_path(p: String) -> void:
 		f.guide = 0
 		save.coins += START_MONEY
 	if not has_path(p): f.paths.append(p)
+	f.raid.get_or_add(p, int(f.day) + RAID_DAYS)
 	show_goal = has_path("fisher")
 	if p == "farmer":
 		for i in 8: f.plots[i].owned = true
@@ -1256,6 +1261,87 @@ func mauled() -> void:
 func start_dive() -> void:
 	died = false
 	super.start_dive()
+	# the shark comes back every few days, under the pier, until you beat it
+	if not testing() and save.tut < 0 and event != 4 and raid_due("fisher"):
+		enemies.append({"p":Vector2(pos.x, 420), "k":3, "hp":30, "cool":0.0, "flash":0.0, "back":Vector2.ZERO, "guard":true})
+		say("SOMETHING HUGE CIRCLES BELOW THE PIER...")
+
+# ---------- recurring boss fights, one per job ----------
+const RAID_DAYS := 3
+const RAIDS := {"fisher": "shark", "farmer": "dove", "rancher": "eagle", "woodcutter": "wolf"}
+
+func raid_due(path: String) -> bool: return has_path(path) and int(f.day) >= int(f.raid.get(path, 1))
+
+# a land boss strikes where the thing it wants is
+func raid_target() -> String:
+	if raid_due("farmer") and plot_here() >= 0 and f.plots[plot_here()].crop != "": return "farmer"
+	if raid_due("rancher") and PENS.values().any(func(pen): return pen.has_point(hpos)) and not f.animals.is_empty(): return "rancher"
+	if raid_due("woodcutter") and in_forest(hpos): return "woodcutter"
+	return ""
+
+func raid_step() -> void:
+	if save.tut >= 0 or guide_on() or not job.is_empty(): return
+	var path := raid_target()
+	if path != "": raid_start(path)
+
+func raid_start(path: String) -> void:
+	chop = -1.0
+	wolf = Vector2.INF
+	fight = BOSS.new(self, RAIDS[path])
+	set_state("boss")
+	say("%s! TIE IT UP BEFORE YOUR GRIT RUNS OUT." % fight.words.name)
+
+func raid_over(path: String) -> void:
+	f.raid[path] = int(f.day) + RAID_DAYS
+
+func land_path() -> String: return RAIDS.find_key(fight.kind)
+
+func boss_won() -> void:
+	if fight.kind == "shark":
+		raid_over("fisher")
+		return super.boss_won()
+	raid_over(land_path())
+	var prize: int = 150 + 50 * f.paths.size()
+	save.coins += prize
+	set_state("shore")
+	say("%s RETREATS! +%d COINS" % [fight.words.name, prize])
+	write_save()
+
+func boss_lost() -> void:
+	if fight.kind == "shark":
+		raid_over("fisher")
+		return super.boss_lost()
+	var path := land_path()
+	raid_over(path)
+	var lost := ""
+	if path == "farmer":
+		var n := 0
+		for q in f.plots:
+			if q.crop != "" and n < 4:
+				q.crop = ""
+				q.soil = 0
+				n += 1
+		lost = "THE DOVES STRIPPED %d PLOTS." % n
+	elif path == "rancher":
+		lost = "THE EAGLE FOUND NOTHING IT COULD CARRY."
+		for prey in ["hen", "goat", "pig", "cow"]:
+			var found: Array = f.animals.filter(func(a): return a.kind == prey)
+			if found.is_empty(): continue
+			f.animals.erase(found[-1])
+			lost = "THE EAGLE TOOK A %s." % prey.to_upper()
+			break
+	else:
+		f.logs = 0
+		hpos = Vector2(300, 20)   # chased back to the road
+		lost = "THE WOLF SCATTERED YOUR LOGS."
+	play("bad")
+	set_state("shore")
+	say(lost)
+	write_save()
+
+func boss_flee() -> void:
+	if fight.kind == "shark": return super.boss_flee()
+	boss_lost()   # walking away from a land boss gives it what it came for
 
 func fail(why: String) -> void:
 	if save.tut < 0: died = true
@@ -1495,6 +1581,7 @@ func _process(delta: float) -> void:
 	last_clock = save.clock
 	if not state in ["menu", "saves"]: guide_step()
 	if state == "shore": forest_step(delta)
+	if state == "shore" and not testing(): raid_step()
 	var o := offer()
 	if o != "" and not o in f.told and state == "shore":
 		f.told.append(o)
@@ -2210,16 +2297,69 @@ func _input(ev: InputEvent) -> void:
 			return call_help()
 		if state == "dive" and ev is InputEventScreenTouch and ev.pressed and Rect2(116, 156, 88, 22).has_point(ev.position):
 			return call_help()
-		if not state in ["menu", "shore", "inside", "dive", "pause", "sort"] and ((key and ev.physical_keycode == KEY_X) or (pad and ev.button_index == JOY_BUTTON_X)):
+		if not state in ["menu", "shore", "inside", "dive", "pause", "sort", "boss"] and ((key and ev.physical_keycode == KEY_X) or (pad and ev.button_index == JOY_BUTTON_X)):
 			return close_screen()
 	if state in ["ranch", "barn", "store", "saves", "paths", "friend", "bank", "depot", "missions"] and ((ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_ESCAPE) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_B)):
 		return set_state("inside" if state == "store" else ("menu" if state == "saves" else "shore"))
 	super._input(ev)
 
 # ---------- checks ----------
+func raid_demo(kind: String) -> void:
+	var path = RAIDS.find_key(kind)
+	if path == null: return
+	save.tut = -1
+	f.guide = -1
+	if f.gender == "": wear_look("male")
+	add_path(path)
+	f.guide = -1
+	for i in 6: f.plots[i].merge({"owned": true, "soil": 1, "crop": "carrot"}, true)
+	if path == "fisher": boss_demo()
+	else: raid_start(path)
+
 # the base checks count coins exactly, so today's missions start already paid
+func raid_test() -> void:
+	var keep := f.duplicate(true)
+	var coins: int = save.coins
+	var ok := true
+	new_farm()
+	add_path("farmer")
+	ok = ok and not raid_due("farmer") and walkable(Vector2(300, 20))
+	f.day = int(f.day) + RAID_DAYS
+	f.plots[0].crop = "carrot"
+	hpos = FARM_GATE
+	ok = ok and raid_target() == ""
+	hpos = plot_rect(0).get_center()
+	ok = ok and raid_target() == "farmer"
+	for kind in ["dove", "eagle", "wolf"]:
+		new_farm()
+		f.gender = "male"
+		raid_demo(kind)
+		var path := land_path()
+		ok = ok and state == "boss" and fight.kind == kind
+		var rich: int = save.coins
+		fight.hit(fight.NEED)
+		fight.step(0.01)
+		for i in 40:
+			if state == "boss": fight.step(0.05)
+		ok = ok and state != "boss" and save.coins > rich and not raid_due(path)
+		f.day = int(f.day) + RAID_DAYS
+		ok = ok and raid_due(path)   # it comes back
+		var beasts: int = f.animals.size()
+		f.logs = 2
+		raid_start(path)
+		fight.grit = 0.0
+		fight.step(0.01)
+		ok = ok and state != "boss" and not raid_due(path)
+		if kind == "dove": ok = ok and f.plots.filter(func(q): return q.crop != "").size() == 2
+		if kind == "eagle": ok = ok and f.animals.size() == beasts - 1
+		if kind == "wolf": ok = ok and f.logs == 0
+	f = keep
+	save.coins = coins
+	print("RAIDTEST ", "PASS" if ok else "FAIL")
+
 func self_test() -> void:
 	f.tally = {"fisher": 999}
+	raid_test()
 	super.self_test()
 
 func farm_test() -> void:
@@ -2480,6 +2620,20 @@ func farm_test() -> void:
 func if_step(w: Dictionary) -> void:
 	var to: Vector2 = w.p + w.v / 30.0
 	if Rect2(hub_cam(), Vector2(W, H)).grow(24).has_point(w.p) and walkable(to): w.p = to
+
+func raid_shots() -> void:
+	for kind in ["dove", "eagle", "wolf"]:
+		new_farm()
+		f.gender = ""
+		raid_demo(kind)
+		fight.elapsed = fight.WAVE
+		fight.boss = fight.p + Vector2(75, -20)
+		fight.rope = 20
+		for i in 6: fight.add_goon()
+		await get_tree().create_timer(1.2).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("res://shot_%s.png" % kind)
+	get_tree().quit()
 
 func farm_shots() -> void:
 	new_farm()

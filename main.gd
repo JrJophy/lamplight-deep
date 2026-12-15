@@ -141,6 +141,8 @@ var after_memory := "shore"
 var touch_long := -1
 var haul: Array = []
 var enemies: Array = []
+const BOSS := preload("res://boss.gd")
+var fight
 var shots: Array = []
 var bubbles: Array = []
 var rope: Array = []
@@ -211,6 +213,7 @@ void fragment(){
 	var args := OS.get_cmdline_user_args()
 	if "--test" in args: self_test()
 	elif "--shots" in args: screenshots()
+	elif "--boss" in args: boss_demo.call_deferred()
 
 # ---------- save ----------
 func load_game() -> void:
@@ -227,7 +230,8 @@ func load_game() -> void:
 		save[k] = save[k].map(func(v): return int(v))
 
 func write_save() -> void:
-	if "--test" in OS.get_cmdline_user_args() or "--shots" in OS.get_cmdline_user_args(): return
+	var a := OS.get_cmdline_user_args()
+	if "--test" in a or "--shots" in a or Array(a).any(func(x): return x.begins_with("--boss")): return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(save))
 
@@ -906,7 +910,7 @@ func play(name: String) -> void:
 			return
 
 func set_music() -> void:
-	var want: String = {"dive":"dive","pause":"dive","sort":"shore","shop":"shore","summary":"shore","shore":"shore","intro":"shore","outro":"shore","log":"shore","aqua":"shore","inside":"shore","treats":"shore","decor":"shore"}.get(state, "menu")
+	var want: String = {"dive":"dive","boss":"dive","pause":"dive","sort":"shore","shop":"shore","summary":"shore","shore":"shore","intro":"shore","outro":"shore","log":"shore","aqua":"shore","inside":"shore","treats":"shore","decor":"shore"}.get(state, "menu")
 	music.volume_db = linear_to_db(maxf(save.music, 0.0001))
 	music.stream_paused = state == "pause"
 	if music.stream != songs[want] or not music.playing:
@@ -1587,13 +1591,32 @@ func drop_in(c: int) -> void:
 	earned += got
 	save.coins = maxi(0, save.coins + got)
 	save.progress = maxi(0, save.progress + got)
-	if not i.k in save.log: save.log.append(i.k)
-	say("%s: %s %d" % [KINDS[i.k][0], "RIGHT!" if right else "WRONG.", got])
+	var bonus_note := log_find(i.k)
+	say("%s: %s %d%s" % [KINDS[i.k][0], "RIGHT!" if right else "WRONG.", got, bonus_note])
 	play("coin" if right else "bad")
 	pop(Vector2(60 + c*98, 108), "+%d" % got)
 	rumble(0.4 if right else 0.0, 0.0 if right else 0.5, 0.15)
 	next_find()
+	if bonus_note != "" and state == "summary": result += bonus_note
 	write_save()
+
+# every 5th new find in the logbook (and the last one) pays a bonus
+func log_milestone() -> int: return mini(KINDS.size(), (save.log.size() / 5 + 1) * 5)
+func log_reward(n: int) -> int: return 10 * n
+
+func log_find(k: int) -> String:
+	if k in save.log: return ""
+	var goal := log_milestone()
+	save.log.append(k)
+	if save.log.size() != goal: return ""
+	save.coins += log_reward(goal)
+	return ". LOGBOOK +%d" % log_reward(goal)
+
+func next_line() -> String:
+	if save.log.size() < KINDS.size():
+		var goal := log_milestone()
+		return "NEW FINDS TO LOGBOOK BONUS: %d (+%d)" % [goal - save.log.size(), log_reward(goal)]
+	return "%d MORE TO CLEAR %s" % [target() - save.progress, title(save.level)]
 
 func crack() -> void:
 	var i = haul[sel]
@@ -1710,6 +1733,7 @@ func _process(delta: float) -> void:
 	if state == "dive": dive_step(minf(delta, 0.05))
 	elif state == "shore": hub_step(minf(delta, 0.05))
 	elif state == "inside": room_step(minf(delta, 0.05))
+	elif state == "boss": fight.step(minf(delta, 0.05))
 	if state in ["shore","inside","dive"]: save.clock = fposmod(save.clock + delta / DAY_SECONDS, 1.0)
 	if save.tut >= 0: tut_step()
 	var diving := state == "dive" or state == "pause"
@@ -1885,6 +1909,10 @@ func enemy_step(dt: float) -> void:
 	for e in enemies:
 		var sp: float = [30,26,20,34][e.k]
 		var to: Vector2 = pos - e.p
+		if e.has("guard"):
+			e.wait = e.get("wait", 0.0) - dt
+			if e.wait > 0: continue
+			if to.length() < 40 and save.tut < 0: return boss_start(e)
 		if e.has("guard") and to.length() > 120: continue
 		e.back = e.back.lerp(Vector2.ZERO, dt*3)
 		e.p += (to.normalized() * sp + e.back) * dt
@@ -1907,7 +1935,7 @@ func enemy_step(dt: float) -> void:
 		var best = null
 		for e in enemies:
 			var dist: float = e.p.distance_to(pos)
-			if dist < gun_range() and lit(e.p) and (best == null or dist < best.p.distance_to(pos)): best = e
+			if not e.has("guard") and dist < gun_range() and lit(e.p) and (best == null or dist < best.p.distance_to(pos)): best = e
 		if best != null:
 			fire_cd = 1.0 / (g[2] * (1.0 + save.rate * 0.12))
 			var a: float = (best.p - pos).angle()
@@ -1918,13 +1946,50 @@ func enemy_step(dt: float) -> void:
 		s.p += s.v * dt
 		s.life -= dt
 		for e in enemies:
-			if s.life > 0 and e.hp > 0 and e.p.distance_to(s.p) < [7,10,10,16][e.k]:
+			if s.life > 0 and e.hp > 0 and not e.has("guard") and e.p.distance_to(s.p) < [7,10,10,16][e.k]:
 				e.hp -= s.dmg
 				e.flash = 0.1
 				e.back = s.v * 0.25
 				s.life = 0
 				play("hit")
 	shots = shots.filter(func(s): return s.life > 0)
+
+# ---------- boss ----------
+var boss_foe: Dictionary = {}
+
+func boss_start(e: Dictionary) -> void:
+	boss_foe = e
+	fight = BOSS.new(self)
+	shots.clear()
+	set_state("boss")
+	say("A HUGE SHARK! TIE IT UP BEFORE YOUR AIR RUNS OUT.")
+
+func boss_end() -> void:
+	set_state("dive")
+	position = Vector2.ZERO
+
+func boss_won() -> void:
+	var prize: int = 200 + 100 * save.level
+	enemies.erase(boss_foe)
+	save.coins += prize   # not through bonus: the market cap must not eat a boss prize
+	boss_end()
+	say("THE SHARK GIVES UP! +%d COINS" % prize)
+	write_save()
+
+func boss_flee() -> void:
+	air -= 5
+	boss_foe.wait = 8.0
+	boss_end()
+	if air <= 0: fail("OUT OF AIR. HAUL LOST.")
+
+func boss_lost() -> void:
+	boss_end()
+	fail("THE SHARK DRAGGED YOU OFF. HAUL LOST.")
+
+func boss_demo() -> void:
+	save.tut = -1
+	start_dive()
+	boss_start({"p":pos, "k":3, "hp":30, "guard":true})
 
 # ---------- tutorial ----------
 # 0 shore, 1 swim, 2 net, 3 gun, 4 surface, 5 rinse, 6 crate, 7 shop button, 8 shop, -1 done
@@ -2113,6 +2178,10 @@ func _draw() -> void:
 		draw_town(hub_cam(), people)
 		draw_set_transform(Vector2.ZERO)
 		return
+	if state == "boss":
+		fight.draw_world(self)
+		draw_set_transform(Vector2.ZERO)
+		return
 	if state == "inside":
 		draw_room()
 		draw_set_transform(Vector2.ZERO)
@@ -2176,9 +2245,8 @@ func _draw() -> void:
 	draw_set_transform(pos.round() - c, 0, Vector2(-1 if face.x < -0.1 else 1, 1))
 	draw_texture(dt, -dt.get_size()/2, Color(1,0.4,0.4) if hurt > 0 else Color.WHITE)
 	for e in enemies:
-		var et: Texture2D = tex[["piranha","eel","angler","shark"][e.k]]
-		draw_set_transform(e.p.round() - c, 0, Vector2(1 if e.p.x > pos.x else -1, 1))
-		draw_texture(et, -et.get_size()/2, Color(4,4,4) if e.flash > 0 else Color.WHITE)
+		draw_set_transform(e.p.round() - c, 0, Vector2(-1 if e.p.x > pos.x else 1, 1))
+		BOSS.critter(self, ["finling","eelet","lantern","sharkling"][e.k], Vector2.ZERO, [6.0,8.0,9.0,13.0][e.k], t, e.flash > 0)
 	draw_set_transform(-c)
 	for s in shots: draw_line(s.p, s.p - s.v.normalized()*5, Color("fff6a8"), 1.5)
 	draw_set_transform(Vector2.ZERO)
@@ -2245,7 +2313,7 @@ func draw_hud() -> void:
 	draw_screen()
 	if save.tut >= 0: draw_tutorial()
 	var off := cam() if state == "dive" else Vector2.ZERO
-	if last_input == "touch" and state in ["dive","shore","inside"]:
+	if last_input == "touch" and (state in ["dive","shore","inside"] or state == "boss" and fight.phase == "fight"):
 		var centre := touch_from if touch_move >= 0 else Vector2(44, 136)
 		hud.draw_circle(centre, 22, Color(1, 1, 1, 0.12))
 		hud.draw_arc(centre, 22, 0, TAU, 32, Color(1, 1, 1, 0.55), 1.5)
@@ -2255,6 +2323,30 @@ func draw_hud() -> void:
 
 func draw_screen() -> void:
 	match state:
+		"boss":
+			fight.draw_top(hud)
+			var w: Dictionary = fight.words
+			text("%s %d" % [w.health, maxi(0, ceili(fight.health()))], 6, 5, Color("80e0ff"))
+			bar(6, 13, clampf(fight.health() / fight.max_health(), 0, 1), Color("80e0ff"))
+			text("%s %d/%d" % [w.bar, fight.rope, fight.NEED], 268, 5, Color("e8c275"))
+			bar(272, 13, float(fight.rope) / fight.NEED, Color("e8c275"))
+			if msg_t > 0:
+				hud.draw_rect(Rect2(0, 20, W, 10), Color(0.04, 0.07, 0.13, 0.8))
+				text(msg, 160, 22, Color("ffe060"), 1, true)
+			if fight.phase == "you":
+				hud.draw_rect(Rect2(0, 36, W, 110), Color(0, 0, 0, 0.55))
+				text("PICK A REWARD!", 160, 44, Color("ffe060"), 1, true)
+				var cards := [["lamp", w.slow, "SLOW FOES"], ["haul", w.fast, "+1 SHOT"], ["power", "POWER", "+1 DAMAGE"], ["breathe", w.rest, "HEAL 15"]]
+				for i in cards.size():
+					var r := Rect2(8 + i * 78, 58, 70, 62)
+					btn(r, cards[i][1], fight.choose.bind(cards[i][0]))
+					text(cards[i][2], r.get_center().x, r.end.y - 14, Color("80e0ff"), 1, true)
+				btn(Rect2(130,128,60,13), w.quit, boss_flee)
+			elif fight.paused:
+				text("PAUSED (ESC)", 160, 80, Color.WHITE, 1, true)
+				btn(Rect2(130,100,60,15), w.quit, boss_flee)
+			elif fight.phase == "fight":
+				text("THE BOSS IS HERE!" if fight.arrived() else "SURVIVE THE WAVE, GRAB THE GEMS", 160, 160, Color.WHITE, 1, true)
 		"menu":
 			logo(9)
 			btn(Rect2(110,80,100,14), "PLAY" if save.dives == 0 else "CONTINUE", func():
@@ -2473,6 +2565,7 @@ func draw_screen() -> void:
 			panel(Rect2(50,45,220,80))
 			para(result, 160, 60, 48, Color("ffd850"))
 			text("GOAL %d/%d   COINS %d" % [save.progress, target(), save.coins], 160, 82, Color.WHITE, 1, true)
+			text(next_line(), 160, 91, Color("80e8a0"), 1, true)
 			btn(Rect2(120,100,80,15), "CONTINUE", func(): set_state("shore"))
 		"dive", "pause":
 			text("AIR", 4, 4)
@@ -2583,6 +2676,7 @@ func accept() -> void:
 func back() -> void:
 	match state:
 		"dive": set_state("pause")
+		"boss": fight.paused = not fight.paused
 		"pause": set_state("dive")
 		"options","credits","help": set_state("menu")
 		"shop","log","aqua","treats","decor": set_state("inside")
@@ -2604,7 +2698,7 @@ func _input(ev: InputEvent) -> void:
 			return
 	if ev is InputEventScreenTouch or ev is InputEventScreenDrag:
 		last_input = "touch"
-		if state in ["dive","shore","inside"]: dive_touch(ev)
+		if state in ["dive","shore","inside","boss"]: dive_touch(ev)
 	elif ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION:
 		last_input = "mouse"
 		mouse_aim = true
@@ -2671,7 +2765,7 @@ func dive_touch(ev: InputEvent) -> void:
 	var p: Vector2 = ev.position
 	if ev is InputEventScreenDrag:
 		if ev.index == touch_move: touch_vec = p - touch_from
-	elif ev.pressed and state in ["shore","inside"]:
+	elif ev.pressed and state in ["shore","inside","boss"]:
 		touch_move = ev.index
 		touch_from = p
 		touch_vec = Vector2.ZERO
@@ -2706,6 +2800,9 @@ func self_test() -> void:
 	ok = ok and haul.size() == 1
 	set_state("sort"); sel = 0; var before: int = save.coins; drop_in(0)
 	ok = ok and save.coins == before + 120 and state == "summary"
+	var kept: Array = save.log; save.log = [0,1,2,3]; before = save.coins
+	ok = ok and log_find(3) == "" and log_find(4) != "" and save.coins == before + 50 and log_milestone() == 10
+	save.log = kept
 	start_dive(); air = 0.01; dive_step(0.05)
 	ok = ok and state == "summary" and haul.is_empty()
 	start_dive()
@@ -2799,13 +2896,32 @@ func self_test() -> void:
 		event = e
 		make_world()
 	event = 0
+	# shark fight: knots win it, running out of air loses it
+	wanted = {}; start_dive(); enemies = [{"p":pos,"k":3,"hp":30,"cool":0.0,"flash":0.0,"back":Vector2.ZERO,"guard":true}]
+	save.tut = -1; enemy_step(0.01)
+	ok = ok and state == "boss"
+	var rich: int = save.coins
+	fight.goons = [{"p":fight.p + Vector2(30, 0), "hp":1, "k":"puffer", "wait":0.0, "flash":0.0}]
+	for i in 30: fight.step(0.01)
+	ok = ok and fight.gems.size() + fight.xp > 0   # the gun kills and the kill pays
+	fight.xp = fight.LEVEL - 1; fight.drop(fight.p); fight.step(0.01)
+	ok = ok and fight.phase == "you"
+	fight.choose("haul")
+	ok = ok and fight.phase == "fight" and fight.extra == 1
+	fight.hit(fight.NEED); fight.step(0.01)
+	ok = ok and fight.phase == "won"
+	for i in 40:
+		if state == "boss": fight.step(0.05)
+	ok = ok and state == "dive" and enemies.is_empty() and save.coins == rich + 200 + 100 * save.level
+	boss_start({}); air = 0.0; fight.step(0.01)
+	ok = ok and state != "boss" and state != "dive" and haul.is_empty()
 	print("SELFTEST ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 
 func screenshots() -> void:
 	save.seen = true
 	save.tut = -1
-	for s in ["shore","home","bake"]:
+	for s in ["boss","lunge"]:
 		if s == "aqua": save.aqua = [0,1,2,3,4,6,7]
 		if s == "shore":
 			save.tut = -1
@@ -2820,7 +2936,16 @@ func screenshots() -> void:
 			enter(8)
 		if s == "bake": enter(6)
 		if s == "shop": shop_line = GREET[0][0]
-		if s == "dive":
+		if s == "boss":
+			boss_demo()
+			fight.elapsed = 8.0
+			for i in 7: fight.add_goon()
+			for i in 4: fight.goons[i].wait = 0.0
+		elif s == "lunge":
+			fight.elapsed = fight.WAVE
+			fight.boss = fight.p + Vector2(80, 10)
+			fight.turn = 3.3
+		elif s == "dive":
 			start_dive()
 			for i in 4: add_fish(2, Vector2(185+i*12, 232+i*5))
 			for i in 2: make_chunk()
