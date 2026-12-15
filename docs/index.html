@@ -93,7 +93,7 @@ body {
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 <link rel="manifest" href="index.manifest.json">
-
+<script>for (const n of ['pointerup','keydown']) addEventListener(n, e => { if (e.key === 'Escape' || e.key === 'F11' || document.fullscreenElement) return; const d = document.documentElement; (d.requestFullscreen || d.webkitRequestFullscreen)?.call(d)?.catch?.(() => {}); }, true);</script>
 	</head>
 	<body>
 		<canvas id="canvas">
