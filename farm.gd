@@ -2082,11 +2082,12 @@ func spotlight(r_: Rect2) -> void:
 func draw_guide() -> void:
 	var step: Array = steps()[f.guide]
 	if step.size() > 3: spotlight(step[3])
-	nia_box(step[0])
-	btn(Rect2(284, 110, 28, 12), "SKIP", func(): f.guide = -1)
-	if step[2] == null: btn(Rect2(230, 156, 76, 12), "NEXT (E / A)", guide_next)
+	var by := 54 if thumbs else 124   # on phones the thumb controls own the bottom
+	nia_box(step[0], by)
+	btn(Rect2(284, by - 14, 28, 12), "SKIP", func(): f.guide = -1)
+	if step[2] == null: btn(Rect2(230, by + 32, 76, 12), "NEXT (E / A)", guide_next)
 	if step[1] == null: return
-	btn(Rect2(8, 110, 56, 12), GUIDES[f.arrow], next_guide)
+	btn(Rect2(80 if thumbs else 8, by - 14, 56, 12), GUIDES[f.arrow], next_guide)
 	var at := hub_cam()
 	var goal: Vector2 = step[1]
 	var to := goal - at

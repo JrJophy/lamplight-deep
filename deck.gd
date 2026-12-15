@@ -50,7 +50,6 @@ func code_for(name: String) -> int:
 	return host.save.keys[5] if host.state == "dive" else KEY_X
 
 # the stick holds up to two direction keys at once
-# the stick holds up to two direction keys at once
 func steer(at: Vector2) -> void:
 	var d := at - Vector2(40, 134)
 	for side in [[0, d.y < -7], [1, d.y > 7], [2, d.x < -7], [3, d.x > 7]]:
