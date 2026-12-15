@@ -932,7 +932,7 @@ func field_hud() -> void:
 		text(grow_words(f.plots[here]), 164, 27, Color("ffe060"), 1, true)
 	var names := CROPS.keys()
 	for n in names.size():
-		var r := Rect2(4, 96 + n * 17, 40, 16)
+		var r := Rect2(84 + n * 42, 40, 40, 16) if thumbs else Rect2(4, 96 + n * 17, 40, 16)   # thumbs own the lower left
 		btn(r, "", func(): seed_sel = n, seed_sel == n)
 		hud.draw_texture(tex["i_" + names[n]], r.position + Vector2(2, 0))
 		text(str(int(f.seeds.get(names[n], 0))), r.position.x + 29, r.position.y + 6, Color.WHITE, 1, true)
@@ -2467,11 +2467,11 @@ func farm_test() -> void:
 	voice("HELLO THERE", 400.0); voice("HELLO THERE", 400.0); ok = ok and lines_spoken == heard + 1
 	voice("GOODBYE", 400.0); ok = ok and lines_spoken == heard + 2 and babble("HELLO THERE", 400.0).data.size() > 1000
 	# portrait controls press real keys and let them go
-	set_state("shore"); deck.set_process(false); deck.resize(690.0)
-	deck.down(0, Vector2(276, 520)); ok = ok and deck.held.has(KEY_SPACE); deck.up(0); ok = ok and deck.held.is_empty()
-	deck.down(1, Vector2(120, 540)); await get_tree().process_frame; ok = ok and Input.is_physical_key_pressed(save.keys[3]) and deck.held.size() == 1
-	deck.steer(Vector2(46, 510)); ok = ok and deck.held.size() == 2; deck.up(1); ok = ok and deck.held.is_empty()
-	deck.resize(0.0); deck.set_process(true); await get_tree().process_frame; set_state("shore")
+	set_state("shore"); deck.set_process(false); deck.turn(true)
+	deck.down(0, Vector2(298, 132)); ok = ok and deck.held.has(KEY_SPACE); deck.up(0); ok = ok and deck.held.is_empty()
+	deck.down(1, Vector2(66, 134)); await get_tree().process_frame; ok = ok and Input.is_physical_key_pressed(save.keys[3]) and deck.held.size() == 1
+	deck.steer(Vector2(18, 112)); ok = ok and deck.held.size() == 2; deck.up(1); ok = ok and deck.held.is_empty()
+	deck.turn(false); ok = ok and get_viewport().global_canvas_transform == Transform2D.IDENTITY; deck.set_process(true); await get_tree().process_frame; set_state("shore")
 	print("SELFTEST2 ", "PASS" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
 

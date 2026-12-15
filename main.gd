@@ -81,6 +81,7 @@ var save := {}
 var state := "menu"
 var t := 0.0
 var hud: Node2D
+var thumbs := false   # on-screen controls are showing
 var SAVE_PATH := "user://save.json"
 var show_goal := true
 var dark: ColorRect
@@ -2326,7 +2327,7 @@ func draw_screen() -> void:
 				panel(Rect2(20,30,280,13), Color("1a2038"))
 				text(msg, 160, 34, Color("ffe060"), 1, true)
 			if last_input == "touch": text("DRAG TO WALK", 160, 168, Color.WHITE, 1, true)
-			else: text("WALK: WASD OR STICK (RUN: SHIFT / LT)    ENTER: SPACE OR A", 160, 168, Color.WHITE, 1, true)
+			elif not thumbs: text("WALK: WASD OR STICK (RUN: SHIFT / LT)    ENTER: SPACE OR A", 160, 168, Color.WHITE, 1, true)
 		"intro":
 			var who: String = BUYERS[buyer]
 			if scene_t > 1.6:
