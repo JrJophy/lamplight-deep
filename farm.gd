@@ -317,6 +317,19 @@ func slot_text(n: int) -> String:
 
 # ---------- calendar ----------
 func season() -> int: return ((int(f.day) - 1) / 7) % 3
+var called_rain := false   # typed cheat, not saved
+var typed := ""
+func raining() -> bool: return called_rain or season() == 1
+func type_letter(c: String) -> void:
+	typed = (typed + c).right(4)
+	if typed != "rain": return
+	typed = ""
+	called_rain = not called_rain
+	if called_rain and not f.is_empty():
+		for p in f.plots:
+			if p.crop != "": p.wet = true
+	say("HERE COMES THE RAIN!" if called_rain else "THE SKY CLEARS.")
+
 func mult(kind: int) -> float: return YIELD[season()][kind]
 
 func clock_text() -> String:
@@ -330,7 +343,7 @@ func new_day() -> void:
 	f.tally = {}
 	loan_day()
 	f.sold = {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0}
-	var rain := season() == 1
+	var rain := raining()
 	for p in f.plots:
 		if p.crop != "":
 			if p.wet or rain: p.age = float(p.age) + grow_rate()
@@ -1870,7 +1883,7 @@ var posed_frame := -1
 func walker(c: int, p: Vector2, d: String, moving: bool) -> void:
 	# Easter egg: one person, for a few seconds, every half minute or so of rain
 	var frame := Engine.get_process_frames()
-	if season() != 1 or state != "shore" or moving or fmod(t, 30.0) > 4.0 or posed_frame == frame or not Rect2(hub_cam() + Vector2(14, 56), Vector2(292, 110)).has_point(p):
+	if not raining() or state != "shore" or moving or fmod(t, 30.0) > 4.0 or posed_frame == frame or not Rect2(hub_cam() + Vector2(14, 56), Vector2(292, 110)).has_point(p):
 		return person(c, p, d, moving)
 	posed_frame = frame
 	draw_mc(p, "right", "rain", int(t * 3) % 2, c)
@@ -2266,7 +2279,7 @@ func back() -> void:
 		_: super.back()
 
 func weather() -> void:
-	if season() == 1:
+	if raining():
 		for i in 60:
 			var at := Vector2(fmod(i * 53.0 - t * 40, W), fmod(i * 97.0 + t * 190, H))
 			if state != "dive" or pos.y < 60: hud.draw_line(at, at + Vector2(-1, 5), Color(0.7, 0.85, 1.0, 0.5), 1)
@@ -2276,6 +2289,8 @@ func weather() -> void:
 			hud.draw_rect(Rect2(at, Vector2(2, 2)), Color(1, 1, 1, 0.7))
 
 func _input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and rebinding < 0 and ev.keycode >= KEY_A and ev.keycode <= KEY_Z:
+		type_letter(char(ev.keycode).to_lower())
 	if state == "shore" and ((ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_X) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_X)):
 		var what := farm_action()
 		if what.begins_with("CUT") or what.begins_with("SWING"): return interact()
@@ -2355,6 +2370,7 @@ func raid_test() -> void:
 		if kind == "wolf": ok = ok and f.logs == 0
 	f = keep
 	save.coins = coins
+	ok = ok and rain_test()
 	print("RAIDTEST ", "PASS" if ok else "FAIL")
 
 func self_test() -> void:
@@ -2620,6 +2636,13 @@ func farm_test() -> void:
 func if_step(w: Dictionary) -> void:
 	var to: Vector2 = w.p + w.v / 30.0
 	if Rect2(hub_cam(), Vector2(W, H)).grow(24).has_point(w.p) and walkable(to): w.p = to
+
+func rain_test() -> bool:
+	called_rain = false
+	for c in "rains": type_letter(c)
+	var on := called_rain and raining()
+	for c in "rain": type_letter(c)
+	return on and not called_rain
 
 func raid_shots() -> void:
 	for kind in ["dove", "eagle", "wolf"]:
