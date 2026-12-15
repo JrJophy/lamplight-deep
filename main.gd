@@ -742,10 +742,43 @@ func spawn_school(y: float) -> void:
 	var at := Vector2(randf_range(40, WW-40), y)
 	for i in randi_range(1, 4): add_fish(k, at + Vector2(randf_range(-18,18), randf_range(-10,10)))
 
+const PERFECT_LOOP := 110.0   # loop length that counts as small and tight
+
+func lit_by_lamp(p: Vector2) -> bool:
+	var d := p - pos
+	return d.length() < reach() and face.dot(d.normalized()) > 0.85
+
+func puffed(f: Dictionary) -> bool: return f.k == 3 and f.get("st", 0.0) > 0
+
+# each species reacts to the diver and the lamp in its own way (indexes are FISH rows)
 func fish_step(dt: float) -> void:
 	for f in fish:
-		var calm := 3.0 if wanted.has(f.k) else 9.0
-		f.v = f.v.lerp(Vector2(signf(f.v.x + 0.01) * calm, sin(t*2 + f.p.x*0.1) * calm * 0.4), dt*2)
+		var shy := 0.4 if wanted.has(f.k) else 1.0   # ordered fish stay calmer, the daily pay depends on them
+		var speed := 3.0 if wanted.has(f.k) else 9.0
+		if f.k == 5: speed = 16.0   # violet ray glides
+		var want := Vector2(signf(f.v.x + 0.01) * speed, sin(t*2 + f.p.x*0.1) * speed * 0.4)
+		var away: Vector2 = f.p - pos
+		var dist := away.length()
+		away = away.normalized()
+		f["st"] = maxf(0.0, f.get("st", 0.0) - dt)
+		f["cd"] = maxf(0.0, f.get("cd", 0.0) - dt)
+		if save.tut < 0:   # the lesson keeps fish calm
+			match f.k:
+				0: if dist < 45: want += away * 22 * shy   # sprats scatter
+				1:   # snapper bolts once, then tires
+					if dist < 20 and f.cd <= 0 and not wanted.has(f.k):
+						f.st = 0.5
+						f.cd = 3.5
+						f.v = away * 90
+				3:   # puffer inflates and will not fit in the net
+					if dist < 30 and f.cd <= 0:
+						f.st = 2.0
+						f.cd = 6.0
+				7: if dist < 60: want += away * 26   # lantern koi flees
+			if lit_by_lamp(f.p):
+				if f.k in [2, 4]: want -= away * 14   # tang and moonfish like the light
+				elif f.k in [5, 6]: want += away * 14   # ray and ghost fish shy from it
+		if not (f.k == 1 and f.st > 0): f.v = f.v.lerp(want, minf(1.0, dt*2))
 		f.p += f.v * dt
 		if f.p.x < 10 or f.p.x > WW-10: f.v.x = -f.v.x
 		f.p = Vector2(clampf(f.p.x, 10, WW-10), maxf(f.p.y, 40))
@@ -1790,13 +1823,22 @@ func quest_have() -> int:
 func catch_in(loop: PackedVector2Array) -> void:
 	var got: Array = items.filter(func(i): return Geometry2D.is_point_in_polygon(i.p, loop))
 	var netted: Array = fish.filter(func(f):
+		if puffed(f): return false
 		if Geometry2D.is_point_in_polygon(f.p, loop): return true
 		for q in loop:
 			if q.distance_to(f.p) < 10: return true
 		return false)
 	rope.clear()
 	var n := got.size() + netted.size()
-	if n == 0: return
+	if n == 0:
+		if fish.any(func(f): return puffed(f) and Geometry2D.is_point_in_polygon(f.p, loop)): say("PUFFED UP! WAIT FOR IT TO SHRINK.")
+		return
+	var length := 0.0
+	for i in loop.size(): length += loop[i].distance_to(loop[(i + 1) % loop.size()])
+	var perfect := 0
+	if length <= PERFECT_LOOP:
+		for f in netted:
+			if Geometry2D.is_point_in_polygon(f.p, loop): perfect += FISH[f.k][1] / 2
 	for i in got: burst(i.p, Color("ffd850"), 8)
 	for f in netted:
 		burst(f.p, Color(FISH[f.k][4]), 8)
@@ -1810,6 +1852,10 @@ func catch_in(loop: PackedVector2Array) -> void:
 		var extra := n * 5 * (3 if event == 2 else 1)
 		bonus += extra
 		say("COMBO X%d! +%d AT THE SURFACE" % [n, extra])
+	if perfect > 0:
+		bonus += perfect
+		pop(pos + Vector2(0, -14), "PERFECT! +%d" % perfect, Color("80ffc0"))
+		say("PERFECT CATCH! +%d AT THE SURFACE" % perfect if n < 3 else "PERFECT COMBO X%d! +%d AT THE SURFACE" % [n, perfect + n * 5 * (3 if event == 2 else 1)])
 	for i in got:
 		items.erase(i)
 		haul.append(i)
@@ -2108,8 +2154,10 @@ func _draw() -> void:
 			draw_texture(tx, i.p - tx.get_size()/2)
 	for f in fish:
 		var ft: Texture2D = tex["f%d" % f.k]
-		draw_set_transform(f.p.round() - c, 0, Vector2(1 if f.v.x >= 0 else -1, 1))
-		draw_texture(ft, -ft.get_size()/2)
+		var big := 1.8 if puffed(f) else 1.0
+		draw_set_transform(f.p.round() - c, 0, Vector2(big if f.v.x >= 0 else -big, big))
+		var faint: bool = f.k == 6 and not lit_by_lamp(f.p)   # ghost fish fades in the dark
+		draw_texture(ft, -ft.get_size()/2, Color(1, 1, 1, 0.25 if faint else 1.0))
 	draw_set_transform(-c)
 	if event == 1:
 		for i in 40: draw_rect(Rect2(fmod(i*73.0, WW), fmod(i*131.0 + t*12, maxf(depth, pos.y + 100)), 2, 2), Color("ffd850"))
@@ -2469,7 +2517,8 @@ func draw_screen() -> void:
 				if wanted.has(f.k) and counts.get(f.k, 0) < wanted[f.k] and f.p.distance_to(pos) < 100:
 					hud.draw_circle((f.p - cam()).round(), 9, Color(1,0.95,0.55,0.22 + 0.1*sin(t*6)))
 					var ft: Texture2D = tex["f%d" % f.k]
-					hud.draw_texture(ft, (f.p - cam() - ft.get_size()/2).round(), Color(1,1,0.7))
+					var sz: Vector2 = ft.get_size() * (1.8 if puffed(f) else 1.0)
+					hud.draw_texture_rect(ft, Rect2((f.p - cam() - sz/2).round(), sz), false, Color(1,1,0.7))
 			if msg_t > 0 and save.tut < 0: text(msg, 160, 44, Color("ffe060"), 1, true)
 			if pos.y < 90 and haul.size() > 0: text("SWIM UP TO SURFACE", 160, 40, Color.WHITE, 1, true)
 			if overload > 0:
@@ -2682,10 +2731,23 @@ func self_test() -> void:
 	for i in 3: add_fish(0, Vector2(10,10))
 	save.aqua = []; wanted = {}
 	catch_in(find_loop(sq))
-	ok = ok and haul.size() == 3 and bonus == 15
+	ok = ok and haul.size() == 3 and bonus == 15 + 3*3   # combo plus a perfect catch
 	var coins0: int = save.coins
 	save.level = 9; surface()
-	ok = ok and save.coins == coins0 + 15 + 6*3 + 6 and save.aqua == [0] and state == "summary"
+	ok = ok and save.coins == coins0 + 15 + 9 + 6*3 + 6 and save.aqua == [0] and state == "summary"
+	# fish behaviour: puffer is safe while inflated, snapper bolts, lamp pulls and pushes
+	start_dive(); items = []; fish = []; save.tut = -1; wanted = {}
+	pos = Vector2(100, 200); face = Vector2.RIGHT
+	add_fish(3, pos + Vector2(10, 0)); fish_step(0.05); haul.clear(); catch_in(PackedVector2Array([pos+Vector2(-40,-40), pos+Vector2(40,-40), pos+Vector2(40,40), pos+Vector2(-40,40)]))
+	ok = ok and puffed(fish[0]) and haul.is_empty()
+	for i in 50: fish_step(0.05)
+	ok = ok and not puffed(fish[0])
+	fish = []; add_fish(1, pos + Vector2(10, 0)); fish_step(0.05)
+	ok = ok and fish[0].v.x > 80
+	for k in [2, 6]:
+		fish = []; add_fish(k, pos + Vector2(60, 0)); fish[0].v = Vector2.ZERO
+		for i in 10: fish_step(0.05)
+		ok = ok and (fish[0].p.x < 160 if k == 2 else fish[0].p.x > 160)
 	for c in [[4,4,2],[2,4,1],[1,4,0]]:
 		save.coins = 0
 		settle(c[0], c[1])
