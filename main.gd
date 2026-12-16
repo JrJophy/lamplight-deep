@@ -35,8 +35,8 @@ const KINDS := [
 const FISH := [["SPRAT",6,1,0.0,"a8c8e0"],["RED SNAPPER",14,2,0.0,"e0604a"],["BLUE TANG",18,2,0.15,"3a80e0"],["PUFFER",28,4,0.3,"d8c060"],["MOONFISH",40,3,0.45,"d8d8f8"],["VIOLET RAY",60,6,0.6,"9a60c8"],["GHOST FISH",90,2,0.75,"a0f8e0"],["LANTERN KOI",200,3,0.2,"ffb820"]]
 const EVENTS := ["","GOLDEN TIDE! RICHER FINDS TODAY.","BLACK WATER. WEAK LAMP, TRIPLE COMBOS.","SHOAL RUSH! FISH EVERYWHERE.","A HUGE SHARK GUARDS A HOARD BELOW."]
 const PEOPLE := ["BAKER ANA","OLD TOMAS","MIRA THE BRIDE","DOCTOR VELL","LITTLE PIP"]
-# door position, label, id (-1 dive, 0-2 gear, 3 aquarium, 4 library, 5 bakery, 6 curios, 7 home, 8 home store, 9/10 neighbours, 11 locked)
-const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,256),"AQUARIUM",3],[Vector2(384,256),"LIBRARY",4],[Vector2(240,380),"DIVE",-1],[Vector2(560,100),"BAKERY",5],[Vector2(544,256),"CURIOS",6],[Vector2(720,100),"MY HOUSE",7],[Vector2(720,256),"HOME STORE",8],[Vector2(880,100),"MARA'S HOUSE",9],[Vector2(840,256),"TOM'S HOUSE",10],[Vector2(980,100),"BANK",18],[Vector2(960,256),"SELL DEPOT",19],[Vector2(1080,100),"SEED SHOP",12],[Vector2(1080,256),"ANIMAL DEALER",13],[Vector2(1200,100),"BLACKSMITH",14],[Vector2(1200,256),"BUTCHER",15],[Vector2(1340,100),"CARPENTER",16],[Vector2(1340,256),"WOOD MILL",17],[Vector2(1470,100),"THE PUB",20]]
+# door position, label, id (-1 dive, 0-2 gear, 3 aquarium, 4 library, 6 curios, 7 home, 8 home store, 9/10 neighbours, 11 locked, 20 pub)
+const SPOTS := [[Vector2(80,100),"GEAR SHOP",2],[Vector2(240,100),"NET SHOP",1],[Vector2(400,100),"GUN SHOP",0],[Vector2(96,256),"AQUARIUM",3],[Vector2(384,256),"LIBRARY",4],[Vector2(240,380),"DIVE",-1],[Vector2(560,100),"THE PUB",20],[Vector2(544,256),"CURIOS",6],[Vector2(720,100),"MY HOUSE",7],[Vector2(720,256),"HOME STORE",8],[Vector2(880,100),"MARA'S HOUSE",9],[Vector2(840,256),"TOM'S HOUSE",10],[Vector2(980,100),"BANK",18],[Vector2(960,256),"SELL DEPOT",19],[Vector2(1080,100),"SEED SHOP",12],[Vector2(1080,256),"ANIMAL DEALER",13],[Vector2(1200,100),"BLACKSMITH",14],[Vector2(1200,256),"BUTCHER",15],[Vector2(1340,100),"CARPENTER",16],[Vector2(1340,256),"WOOD MILL",17]]
 const TOWN_W := 1600
 const FOUNTAIN := Vector2(240,139)
 const DAY_SECONDS := 720.0
@@ -44,7 +44,7 @@ const DAY_SECONDS := 720.0
 const TREATS := {5:[["bread","FISH BREAD",40,"+20S AIR"],["soup","SEAWEED SOUP",50,"SWIM FASTER"],["cake","HONEY CAKE",50,"NET HOLDS +6"]],
 	6:[["charm","LUCKY CHARM",60,"MORE HOARDS"],["oil","LAMP OIL",45,"LONGER LAMP"]]}
 const DECOR := [["RUG",80],["POT PLANT",60],["PAINTING",150],["FLOOR LAMP",120],["BIG BED",250],["FISH TANK",300],["GOLD TROPHY",500]]
-const ROOFS := ["c05830","3c6894","a83c34","2f8088","74508c","","d07830","8c4470","a84030","c89030","b85870","4c7090","6c7080","8c6040","4c8048","b07838","585868","a84850","806040","508070","8c3848"]
+const ROOFS := ["c05830","3c6894","a83c34","2f8088","74508c","","d07830","8c4470","a84030","c89030","b85870","4c7090","6c7080","8c6040","4c8048","b07838","585868","a84850","806040","508070"]
 const LAMPS := [Vector2(160,126), Vector2(320,126), Vector2(480,126), Vector2(640,126), Vector2(830,126), Vector2(930,126), Vector2(1030,126), Vector2(1140,126), Vector2(160,282), Vector2(315,282), Vector2(465,282), Vector2(625,282), Vector2(780,282), Vector2(900,282), Vector2(1020,282), Vector2(1140,282), Vector2(205,326), Vector2(276,326), Vector2(1260,126), Vector2(1420,126), Vector2(1260,282), Vector2(1420,282)]
 const BUSHES := [Vector2(34,184),Vector2(150,62),Vector2(175,196),Vector2(320,70),Vector2(316,224),Vector2(470,196),Vector2(490,66),Vector2(612,186),Vector2(605,310),Vector2(40,318),Vector2(160,318),Vector2(322,320),Vector2(462,316),Vector2(180,70)]
 # one-time secrets: position, coins, words
@@ -57,7 +57,7 @@ const BOUGHT := {
 	"net":["MORE ROPE! DO NOT TRIP ON IT.","BIG LOOPS FOR BIG DREAMS."],"bag":["DOUBLE KNOTS. VERY STRONG.","THAT COULD HOLD MY COUSIN."],
 	"tank":["FRESH AIR, BOTTLED THIS MORNING.","A FEW MORE BREATHS. USE THEM WELL."],"fins":["NOW YOU KICK LIKE A SEAL.","FAST FEET. SLOW WALLET."],"lamp":["BRIGHT AS MY OLD LIGHTHOUSE.","SEE MORE, SCREAM LESS."],
 	"gun0":["THE RUSTY CLASSIC. SENTIMENTAL, ARE WE?"],"gun1":["TWO BARBS, TWICE THE FUN."],"gun2":["POINT IT AT A CROWD."],"gun3":["DO NOT LICK IT. IT HUMS."]}
-const VILLAGERS := ["THE TIDE IS LOW. MY HOPES ARE LOWER.","I HEARD A BELL UNDER THE PIER LAST NIGHT.","MY GRAN'S HOUSE IS DOWN THERE. BLUE DOOR.","DON'T TRUST A SHINY SPOON.","THE BAKER SELLS FISH BREAD. DON'T ASK.","YOU SMELL LIKE SEAWEED. NO OFFENCE.","THE GOLD IDOL? JUST A STORY... PROBABLY.","SHARKS CAN'T CLIMB PIERS. CAN THEY?"]
+const VILLAGERS := ["THE TIDE IS LOW. MY HOPES ARE LOWER.","I HEARD A BELL UNDER THE PIER LAST NIGHT.","MY GRAN'S HOUSE IS DOWN THERE. BLUE DOOR.","DON'T TRUST A SHINY SPOON.","THE PUB SELLS FISH BREAD. DON'T ASK.","YOU SMELL LIKE SEAWEED. NO OFFENCE.","THE GOLD IDOL? JUST A STORY... PROBABLY.","SHARKS CAN'T CLIMB PIERS. CAN THEY?"]
 const BUYERS := ["BAKER ANA","OLD TOMAS","MIRA THE BRIDE","DOCTOR VELL","CHEF MOSS"]
 const CLOTHES := ["c84a5a","4a9a5a","8a5ac0","d8a030","3a7ab0","b0603a"]
 const SIGHTS := [["THE SUNKEN TEMPLE","d8c890"],["THE BONE FIELD","e8e4d0"],["THE CRYSTAL CAVE","70f0e0"],["THE FALLEN KING","b0a8c8"]]
@@ -106,6 +106,9 @@ var boost: Dictionary = {}
 var room := 0
 var ipos := Vector2(160, 140)
 var gift_day := {}
+# once-a-day things; farm.gd keeps them in the save, per game day
+func did(k: String) -> bool: return gift_day.has(k)
+func mark(k: String) -> void: gift_day[k] = true
 var page_line := 0
 var buttons: Array = []
 var focus := 0
@@ -218,12 +221,11 @@ void fragment(){
 # ---------- save ----------
 func load_game() -> void:
 	save = {"coins":0,"level":0,"progress":0,"tank":0,"fins":0,"net":0,"bag":0,"lamp":0,"dmg":0,"rate":0,"range":0,"gun":0,"guns":[0],"log":[],"music":0.7,"sfx":0.8,"keys":DEF_KEYS.duplicate(),"pad":DEF_PAD.duplicate(),"seen":false,"dives":0,"tut":0,"aqua":[],"sens":1.0,"best":0,"vib":1,"eggs":[],"bread":0,"charm":0,"soup":0,"cake":0,"oil":0,"rested":0,"decor":[],"clock":0.72}
-	if FileAccess.file_exists(SAVE_PATH):
-		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-		if d is Dictionary:
-			for k in d:
-				if save.has(k) and (typeof(d[k]) == typeof(save[k]) or (d[k] is float and save[k] is int)):
-					save[k] = d[k]
+	var d = read_save(SAVE_PATH)
+	if d is Dictionary:
+		for k in d:
+			if save.has(k) and (typeof(d[k]) == typeof(save[k]) or (d[k] is float and save[k] is int)):
+				save[k] = d[k]
 	for k in ["coins","level","progress","tank","fins","net","bag","lamp","dmg","rate","range","gun","dives","tut","best","vib","bread","charm","soup","cake","oil","rested"]:
 		save[k] = int(save[k])
 	for k in ["guns","log","keys","pad","aqua","eggs","decor"]:
@@ -232,8 +234,29 @@ func load_game() -> void:
 func write_save() -> void:
 	var a := OS.get_cmdline_user_args()
 	if "--test" in a or "--shots" in a or Array(a).any(func(x): return x.begins_with("--boss")): return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f: f.store_string(JSON.stringify(save))
+	store_save(SAVE_PATH, save)
+
+# the old file is kept as .bak, and the new one only replaces it once fully written
+func store_save(path: String, data: Dictionary) -> void:
+	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	if not file: return
+	file.store_string(JSON.stringify(data))
+	var bad := file.get_error() != OK
+	file.close()
+	if bad: return
+	if parsed(path) is Dictionary: DirAccess.copy_absolute(path, path + ".bak")   # never back up a damaged file
+	DirAccess.rename_absolute(path + ".tmp", path)
+
+func parsed(path: String) -> Variant:
+	if not FileAccess.file_exists(path): return null
+	return JSON.parse_string(FileAccess.get_file_as_string(path))
+
+# null when there is no readable save
+func read_save(path: String) -> Variant:
+	var d = parsed(path)
+	return d if d is Dictionary else parsed(path + ".bak")
+
+func has_save(path: String) -> bool: return FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")
 
 # ---------- art ----------
 func sprite(rows: Array, pal: Dictionary) -> ImageTexture:
@@ -982,7 +1005,6 @@ func start_dive() -> void:
 	bonus = 0
 	old_best = save.best
 	quest_done = false
-	searched.clear()
 	beat_best = false
 	make_world()
 	pos = Vector2(WW/2.0, 24)
@@ -1137,7 +1159,7 @@ func near_secret() -> Variant:
 	for i in EGGS.size():
 		if not i in save.eggs and hpos.distance_to(EGGS[i][0]) < 16: return ["egg", i]
 	for i in BUSHES.size():
-		if not i in searched and hpos.distance_to(BUSHES[i]) < 16: return ["bush", i]
+		if not did("bush%d" % i) and hpos.distance_to(BUSHES[i]) < 16: return ["bush", i]
 	return null
 
 func search(found: Array) -> void:
@@ -1149,7 +1171,7 @@ func search(found: Array) -> void:
 		play("win")
 		rumble(0.6, 0.6, 0.3)
 	else:
-		searched.append(found[1])
+		mark("bush%d" % found[1])
 		got = randi_range(5, 30) if randf() < 0.45 else 0
 		say("YOU FOUND %d COINS IN THE BUSH!" % got if got > 0 else "JUST LEAVES.")
 		play("coin" if got > 0 else "click")
@@ -1197,8 +1219,8 @@ func use_room() -> void:
 		8: set_state("decor")
 		9, 10:
 			var who: String = "MARA" if id == 9 else "TOM"
-			if gift_day.get(id, -1) != save.dives:
-				gift_day[id] = save.dives
+			if not did("gift%d" % id):
+				mark("gift%d" % id)
 				var got := randi_range(10, 30)
 				save.coins += got
 				say("%s: HERE, %d COINS FOR THE ROAD." % [who, got])
@@ -1213,8 +1235,11 @@ func use_room() -> void:
 func night() -> float:
 	return clampf(cos(save.clock * TAU) * 1.6 + 0.2, 0.0, 1.0)
 
+# anything before 06:00 counts, although the sky is already getting light
+func night_sleep() -> bool: return night() > 0.4 or save.clock < 0.25
+
 func sleep() -> void:
-	var was_night := night() > 0.4
+	var was_night := night_sleep()
 	save.clock = 0.3 if was_night else 0.82
 	save.rested = 1
 	say("GOOD MORNING! RESTED: MORE AIR NEXT DIVE." if was_night else "A NICE NAP. IT IS EVENING. RESTED!")
@@ -1779,7 +1804,7 @@ func dive_step(dt: float) -> void:
 	for p in pockets:
 		if p.distance_to(pos) < 14:
 			pockets.erase(p)
-			air = minf(max_air(), air + 15)
+			air = maxf(air, minf(max_air(), air + 15))
 			rumble(0.3, 0.0, 0.15)
 			burst(p, Color("c8f4ff"), 16)
 			play("net")
@@ -2328,15 +2353,15 @@ func draw_screen() -> void:
 			var w: Dictionary = fight.words
 			text("%s %d" % [w.health, maxi(0, ceili(fight.health()))], 6, 5, Color("80e0ff"))
 			bar(6, 13, clampf(fight.health() / fight.max_health(), 0, 1), Color("80e0ff"))
-			text("%s %d/%d" % [w.bar, fight.rope, fight.NEED], 268, 5, Color("e8c275"))
-			bar(272, 13, float(fight.rope) / fight.NEED, Color("e8c275"))
+			text("%s %d/%d" % [w.bar, fight.rope, fight.need], 268, 5, Color("e8c275"))
+			bar(272, 13, float(fight.rope) / fight.need, Color("e8c275"))
 			if msg_t > 0:
 				hud.draw_rect(Rect2(0, 20, W, 10), Color(0.04, 0.07, 0.13, 0.8))
 				text(msg, 160, 22, Color("ffe060"), 1, true)
 			if fight.phase == "you":
 				hud.draw_rect(Rect2(0, 36, W, 110), Color(0, 0, 0, 0.55))
 				text("PICK A REWARD!", 160, 44, Color("ffe060"), 1, true)
-				var cards := [["lamp", w.slow, "SLOW FOES"], ["haul", w.fast, "+1 SHOT"], ["power", "POWER", "+1 DAMAGE"], ["breathe", w.rest, "HEAL 15"]]
+				var cards := [["lamp", w.slow, "SLOW FOES"], ["haul", w.fast, "+1 SHOT" if fight.flies() else "+REACH"], ["power", "POWER", "+1 DAMAGE"], ["breathe", w.rest, "HEAL 15"]]
 				for i in cards.size():
 					var r := Rect2(8 + i * 78, 58, 70, 62)
 					btn(r, cards[i][1], fight.choose.bind(cards[i][0]))
@@ -2790,9 +2815,19 @@ func draw_probe(i: int) -> void:
 
 func self_test() -> void:
 	save.tut = -1
+	var probe := "user://selftest.json"
+	for n in 2: store_save(probe, {"n": n})
+	var ok_save: bool = int(read_save(probe).n) == 1
+	FileAccess.open(probe, FileAccess.WRITE).store_string('{"n": ')   # cut off mid-write
+	ok_save = ok_save and int(read_save(probe).n) == 0
+	store_save(probe, {"n": 2})   # the damaged file must not replace the good backup
+	ok_save = ok_save and int(read_save(probe).n) == 2 and int(parsed(probe + ".bak").n) == 0
+	DirAccess.remove_absolute(probe)
+	ok_save = ok_save and has_save(probe) and int(read_save(probe).n) == 0
+	DirAccess.remove_absolute(probe + ".bak")
 	var sq: Array = []
 	for p in [Vector2(0,0),Vector2(10,0),Vector2(20,0),Vector2(20,10),Vector2(20,20),Vector2(10,20),Vector2(0,20),Vector2(0,10),Vector2(0,2)]: sq.append(p)
-	var ok := find_loop(sq).size() > 2 and find_loop(sq.slice(0,6)).is_empty()
+	var ok := ok_save and find_loop(sq).size() > 2 and find_loop(sq.slice(0,6)).is_empty()
 	ok = ok and payout(12,0) == 120 and payout(13,0) == 0 and payout(0,0) == 0 and payout(12,1) == 12 and payout(1,2) == 2
 	start_dive()
 	items = [{"p":Vector2(10,10),"k":12,"s":0,"memory":false}]
@@ -2908,7 +2943,7 @@ func self_test() -> void:
 	ok = ok and fight.phase == "you"
 	fight.choose("haul")
 	ok = ok and fight.phase == "fight" and fight.extra == 1
-	fight.hit(fight.NEED); fight.step(0.01)
+	fight.hit(fight.need); fight.step(0.01)
 	ok = ok and fight.phase == "won"
 	for i in 40:
 		if state == "boss": fight.step(0.05)

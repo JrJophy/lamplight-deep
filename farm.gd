@@ -17,8 +17,6 @@ const TITLES := {"woodcutter": "PUB"}
 # who runs each business until you buy it: seller, price
 const SELLERS := {"fisher": ["OLD TOMAS", 600], "farmer": ["CHEF MOSS", 800], "rancher": ["MARA", 1200], "woodcutter": ["BARNABY", 1500]}
 const HEAD_START := 0.1   # how far the seller had got before you bought in
-# dish: what goes in the pot. Every pot also burns one log.
-const DISHES := {"VEG SOUP": {"carrot": 2}, "OMELETTE": {"egg": 2}, "BAKED POTATO": {"potato": 1, "milk": 1}, "CHEESE PLATE": {"cheese": 1, "tomato": 1}, "HONEY MEAD": {"honey": 1}}
 const SAPLING_CHANCE := 0.6
 const REGROW_DAYS := 4   # a planted sapling needs one
 # per profession, one a day in turn: what is counted, target, reward, words
@@ -64,6 +62,8 @@ const BARN_DOOR := Vector2(890, -10)
 const FARM_GATE := Vector2(788, -12)
 
 var f: Dictionary = {}
+const PUB_SHIFT := preload("res://pub.gd")
+var pub = PUB_SHIFT.new(self)
 var seed_sel := 0
 var deck: Node2D             # thumb controls on portrait phones
 var job: Dictionary = {}     # field work in progress
@@ -251,7 +251,7 @@ func play_start() -> void:
 func new_game() -> void:
 	if f.paths.is_empty(): return play_start()
 	for n in [1, 2, 3]:
-		if n != slot and not FileAccess.file_exists(save_file(n)): return use_slot(n)
+		if n != slot and not has_save(save_file(n)): return use_slot(n)
 	full_note = true
 	set_state("saves")
 
@@ -281,11 +281,11 @@ func new_farm() -> void:
 	for i in PLOTS: plots.append({"owned": false, "soil": 0, "crop": "", "age": 0.0, "wet": false, "fert": false})
 	f = {"paths": [], "day": 1, "barn": {}, "plots": plots, "seeds": {}, "fert": 0, "tools": {"hoe": 30, "can": 40, "sickle": 30, "hammer": 10, "axe": 40},
 		"animals": [], "pen": 0, "flowers": 0, "guard": 0, "cheesemaker": 0, "butchery": 0, "sold": {"fisher": 0, "farmer": 0, "rancher": 0, "woodcutter": 0, "pub": 0},
-		"bought": [], "served": 0, "saplings": 0, "owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}, "loan": {}, "notice": "", "ban": 0, "tally": {}, "pets": {}, "cat_food": 0, "dog_food": 0, "scarecrow": 0, "sprinkler": 0, "compost": 0, "raid": {}}
+		"bought": [], "served": 0, "saplings": 0, "owed": 0, "arrow": 0, "feed": 0, "horse_feed": 0, "logs": 0, "wagon": 0, "horse": 0, "horse_fed": 0, "chopped": {}, "earned": {"farmer": 0, "rancher": 0, "woodcutter": 0}, "grown": [], "kept": [], "quest": {}, "told": [], "guide": -1, "career": "", "gender": "", "hearts": {}, "story": {}, "today": {}, "loan": {}, "notice": "", "ban": 0, "tally": {}, "pets": {}, "cat_food": 0, "dog_food": 0, "scarecrow": 0, "sprinkler": 0, "compost": 0, "raid": {}, "menu": [0, 0, 0], "lv": {}, "staff": {}}
 
 func load_farm() -> void:
-	if testing() or not FileAccess.file_exists(farm_file(slot)): return
-	var d = JSON.parse_string(FileAccess.get_file_as_string(farm_file(slot)))
+	if testing(): return
+	var d = read_save(farm_file(slot))
 	if d is Dictionary:
 		for k in d:
 			if not f.has(k): continue
@@ -299,8 +299,7 @@ func load_farm() -> void:
 func write_save() -> void:
 	if testing(): return
 	super.write_save()
-	var file := FileAccess.open(farm_file(slot), FileAccess.WRITE)
-	if file: file.store_string(JSON.stringify(f))
+	store_save(farm_file(slot), f)
 
 func use_slot(n: int) -> void:
 	write_save()
@@ -313,14 +312,15 @@ func delete_slot(n: int) -> void:
 		doomed = n
 		return
 	for path in [save_file(n), farm_file(n)]:
-		if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
+		for file in [path, path + ".bak", path + ".tmp"]:
+			if FileAccess.file_exists(file): DirAccess.remove_absolute(file)
 	doomed = 0
 	if n == slot: get_tree().reload_current_scene()   # the old data is still in memory
 
 func slot_text(n: int) -> String:
-	if not FileAccess.file_exists(save_file(n)): return "SLOT %d - EMPTY" % n
-	var a = JSON.parse_string(FileAccess.get_file_as_string(save_file(n)))
-	var b = JSON.parse_string(FileAccess.get_file_as_string(farm_file(n))) if FileAccess.file_exists(farm_file(n)) else null
+	if not has_save(save_file(n)): return "SLOT %d - EMPTY" % n
+	var a = read_save(save_file(n))
+	var b = read_save(farm_file(n))
 	var day := int(b.get("day", 1)) if b is Dictionary else 1
 	var job: String = str(b.get("career", "")).to_upper() if b is Dictionary else ""
 	return "SLOT %d - DAY %d  $%d  %s" % [n, day, int(a.get("coins", 0)) if a is Dictionary else 0, job]
@@ -374,8 +374,11 @@ func new_day() -> void:
 	write_save()
 
 func sleep() -> void:
+	var was_night := night_sleep()
+	if not was_night:   # one nap a day, or sleeping twice skips whole days
+		if f.today.has("nap"): return say("YOU ARE NOT TIRED. TRY AGAIN TONIGHT.")
+		f.today["nap"] = true
 	ipos = Vector2(124, 108)
-	var was_night := night() > 0.4
 	var before: float = save.clock
 	super.sleep()
 	if was_night:
@@ -473,9 +476,14 @@ func market(path: String, coins: int) -> int:
 		say("MARKET FULL. THE REST IS PAID TOMORROW.")
 	return paid
 
-func adjust_catch(before: int) -> void:
-	var gain: int = save.coins - before
-	if gain > 0: save.coins = before + market("fisher", int(round(gain * mult(0))))
+func did(k: String) -> bool: return f.today.has(k)
+func mark(k: String) -> void: f.today[k] = true
+
+# the customer's pay was announced, so only fish and finds go through the season and the market
+func adjust_catch(before: int, exclude := 0) -> void:
+	var gain: int = save.coins - before - exclude
+	if gain > 0: save.coins = before + exclude + market("fisher", int(round(gain * mult(0))))
+	write_save()
 
 func surface() -> void:
 	bump("dive", 1)
@@ -486,10 +494,17 @@ func surface() -> void:
 		save.coins += helped
 		say("YOUR CAT HELPED: +%d" % helped)
 	var before: int = save.coins
+	pay = 0
 	super.surface()
+	adjust_catch(before, pay)
+
+func crack() -> void:
+	var before: int = save.coins
+	super.crack()
 	adjust_catch(before)
 
 func drop_in(c: int) -> void:
+	if not haul.is_empty() and haul[clampi(sel, 0, haul.size() - 1)].has("chest"): return super.drop_in(c)   # crack() adjusts itself
 	var before: int = save.coins
 	super.drop_in(c)
 	adjust_catch(before)
@@ -821,52 +836,28 @@ func sell_logs() -> void:
 	write_save()
 
 # ---------- the pub ----------
-# what the pot still lacks, at the supplier's price
-func shortfall(dish: String) -> int:
-	var cost := 0
-	for item in DISHES[dish]: cost += maxi(0, DISHES[dish][item] - have(item)) * int(VALUE[item] * 1.25)
-	if int(f.logs) == 0: cost += int(LOG_PRICE * 1.25)
-	return cost
-
-func dish_pay(dish: String) -> int:
-	var pay := LOG_PRICE * 2
-	for item in DISHES[dish]: pay += DISHES[dish][item] * VALUE[item] * 2
-	return pay
-
-func serve(dish: String) -> void:
-	if not has_path("woodcutter"): return
-	if int(f.sold.get("pub", 0)) >= CAP: return say("THE REGULARS HAVE EATEN. COME BACK TOMORROW.")
-	var cost := shortfall(dish)
-	if save.coins < cost: return say("YOU NEED %d COINS FOR SUPPLIES." % cost)
-	save.coins -= cost
-	for item in DISHES[dish]: f.barn[item] = maxi(0, have(item) - DISHES[dish][item])
-	f.logs = maxi(0, int(f.logs) - 1)
-	var pay := dish_pay(dish)
-	save.coins += pay
-	f.sold.pub = int(f.sold.get("pub", 0)) + pay
-	f.earned.woodcutter = int(f.earned.woodcutter) + pay
-	f.served = int(f.served) + 1
-	say("%s SERVED! +%d" % [dish, pay])
-	bump("serve", 1)
-	play("coin")
-	write_save()
+# what Barnaby sells over the counter while the pub is still his, dearer than the daily order pays
+func pub_goods() -> Array:
+	return ["bread", "egg", "milk", "goat milk", "carrot", "potato", "tomato", "cabbage", "cheese", "honey"].map(func(item):
+		var price: int = 20 if item == "bread" else int(VALUE[item] * 1.6)
+		return ["%s %d (%d)" % [item.to_upper(), price, have(item)], price, stock.bind(item, 1)])
 
 func pub_screen() -> void:
 	panel(Rect2(8, 8, 304, 164))
 	text("THE PUB   COINS %d" % save.coins, 160, 14, Color("ffd850"), 1, true)
 	if not has_path("woodcutter"):
-		text("BARNABY RUNS THIS PUB.", 160, 60, Color.WHITE, 1, true)
-		text("YOURS FOR %d COINS, STOVE AND ALL." % SELLERS.woodcutter[1], 160, 74, Color("80e8a0"), 1, true)
-		btn(Rect2(90, 100, 140, 16), "BUY THE PUB", buy_path.bind("woodcutter"))
+		text("BARNABY RUNS THIS PUB. WHAT WILL IT BE?", 160, 26, Color("80e8a0"), 1, true)
+		var goods := pub_goods()
+		for i in goods.size():
+			btn(Rect2(14 + (i % 2) * 148, 36 + (i / 2) * 17, 144, 13), goods[i][0], pub.bought.bind(buy_item.bind(goods[i])))
+		btn(Rect2(60, 135, 200, 15), "BUY THE PUB - %d" % SELLERS.woodcutter[1], pub.bought.bind(buy_path.bind("woodcutter")))
 	else:
-		text("SERVED %d   LOGS %d" % [f.served, f.logs], 160, 26, Color("80e8a0"), 1, true)
-		var y := 36
-		for dish in DISHES:
-			var needs: Array = DISHES[dish].keys().map(func(item): return "%d %s" % [DISHES[dish][item], item.to_upper()])
-			var cost := shortfall(dish)
-			btn(Rect2(14, y, 292, 13), "%s: %s  +%d%s" % [dish, " ".join(needs), dish_pay(dish), "  BUY %d" % cost if cost > 0 else ""], serve.bind(dish))
-			y += 17
+		pub.menu_screen()
+	for i in TREATS[5].size():   # dive food, moved here from the old bakery
+		var treat: Array = TREATS[5][i]
+		btn(Rect2(14 + i * 99, 119, 94, 13), "%s %d" % [treat[1], treat[2]], pub.bought.bind(buy_treat.bind(treat)))
 	btn(Rect2(110, 153, 100, 14), "LEAVE", back)
+	pub.draw_fx()
 
 func feed_horse() -> void:
 	if int(f.horse) == 0 or int(f.horse_feed) <= 0: return
@@ -1292,10 +1283,10 @@ func friend_screen() -> void:
 	else:
 		para(c[1], 160, 76, 44)
 		btn(Rect2(80, 96, 160, 14), "GIVE %d %s (HAVE %d)" % [c[3], c[2].to_upper(), stock_of(c[2])], help_friend, stock_of(c[2]) >= c[3])
-	text("GIFT", 16, 118, Color("a8c0e0"))
-	var items: Array = (["bread"] + VALUE.keys()).filter(func(i): return have(i) > 0).slice(0, 8)
-	for i in items.size():
-		btn(Rect2(16 + (i % 4) * 72, 126 + (i / 4) * 14, 70, 12), "%s %d" % [items[i].to_upper(), have(items[i])], gift.bind(items[i]))
+	text("GIFT", 16, 112, Color("a8c0e0"))
+	var items: Array = (["bread"] + VALUE.keys()).filter(func(i): return have(i) > 0)
+	for i in items.size():   # five across, so all thirteen fit
+		btn(Rect2(13 + (i % 5) * 59, 119 + (i / 5) * 12, 57, 11), "%s %d" % [items[i].to_upper(), have(items[i])], gift.bind(items[i]))
 	btn(Rect2(16, 156, 100, 13), "BUY BREAD 20", buy_bread)
 	text("COINS %d" % save.coins, 160, 160, Color("ffd850"), 1, true)
 	btn(Rect2(240, 156, 64, 13), "BYE", back)
@@ -1374,13 +1365,15 @@ func start_dive() -> void:
 	died = false
 	super.start_dive()
 	# the shark comes back every few days, under the pier, until you beat it
-	if not testing() and save.tut < 0 and event != 4 and raid_due("fisher"):
+	if not testing() and save.tut < 0 and event != 4 and raid_due("fisher") and randf() < RARE_DIVE:
 		enemies.append({"p":Vector2(pos.x, 420), "k":3, "hp":30, "cool":0.0, "flash":0.0, "back":Vector2.ZERO, "guard":true})
 		say("SOMETHING HUGE CIRCLES BELOW THE PIER...")
 
 # ---------- recurring boss fights, one per job ----------
-const RAID_DAYS := 3
-const RAIDS := {"fisher": "shark", "farmer": "dove", "rancher": "eagle", "woodcutter": "wolf"}
+const RAID_DAYS := 4   # quiet days after a fight, plus up to 6 random ones
+const RARE_DIVE := 0.12   # chance per dive once the shark is due
+const RARE_LAND := 1.0 / 240   # chance per second spent where a land boss strikes
+const RAIDS := {"fisher": "shark", "farmer": "mole", "rancher": "eagle", "woodcutter": "wolf"}
 
 func raid_due(path: String) -> bool: return has_path(path) and int(f.day) >= int(f.raid.get(path, 1))
 
@@ -1393,6 +1386,7 @@ func raid_target() -> String:
 
 func raid_step() -> void:
 	if save.tut >= 0 or guide_on() or not job.is_empty(): return
+	if randf() > RARE_LAND / 60.0: return   # called every frame
 	var path := raid_target()
 	if path != "": raid_start(path)
 
@@ -1404,7 +1398,7 @@ func raid_start(path: String) -> void:
 	say("%s! TIE IT UP BEFORE YOUR GRIT RUNS OUT." % fight.words.name)
 
 func raid_over(path: String) -> void:
-	f.raid[path] = int(f.day) + RAID_DAYS
+	f.raid[path] = int(f.day) + RAID_DAYS + randi() % 7
 
 func land_path() -> String: return RAIDS.find_key(fight.kind)
 
@@ -1433,7 +1427,7 @@ func boss_lost() -> void:
 				q.crop = ""
 				q.soil = 0
 				n += 1
-		lost = "THE DOVES STRIPPED %d PLOTS." % n
+		lost = "THE MOLE DUG UP %d PLOTS." % n
 	elif path == "rancher":
 		lost = "THE EAGLE FOUND NOTHING IT COULD CARRY."
 		for prey in ["hen", "goat", "pig", "cow"]:
@@ -1573,13 +1567,18 @@ func store_items() -> Array:
 	elif store_tab == 2:
 		for k in f.tools:
 			if not has_path("woodcutter" if k == "axe" else "farmer"): continue
-			list.append(["REPAIR %s (%d LEFT)" % [k.to_upper(), f.tools[k]], 20, func(): f.tools[k] = 40 if k in ["can", "axe"] else 30])
+			var top: int = 40 if k in ["can", "axe"] else 30
+			list.append(["REPAIR %s (%d LEFT)" % [k.to_upper(), f.tools[k]], 20, func():
+				if int(f.tools[k]) >= top: return false
+				f.tools[k] = top])
 	elif store_tab == 3 and has_path("rancher"):
 		list.append(["MEAT ROOM" + (" - OWNED" if f.butchery else ""), 200, func():
 			if f.butchery: return false
 			f.butchery = 1])
 		if grown_pig() >= 0:
-			list.append(["SELL A PIG (+220)", 0, func(): part_pig(false)])
+			list.append(["SELL A PIG (+220)", 0, func():
+				part_pig(false)
+				sell("pig")])
 			if f.butchery: list.append(["CUT A PIG (MEAT)", 0, func(): part_pig(true)])
 	if store_tab == 3: list.append(["DOG BONE (%d)" % f.dog_food, DOG_BONE, func(): f.dog_food = int(f.dog_food) + 1])
 	return list
@@ -1643,7 +1642,7 @@ func career_steps() -> Array:
 	return [["THE GEAR SHOP SELLS AIR, FINS AND LAMPS.", door(2), func(): return at_shop(2)],
 		["THE NET SHOP MAKES YOUR NET BIGGER.", door(1), func(): return at_shop(1)],
 		["THE GUN SHOP ARMS YOU AGAINST SHARKS.", door(0), func(): return at_shop(0)],
-		["THE BAKERY SELLS FOOD FOR YOUR NEXT DIVE.", door(5), func(): return at_shop(5)],
+		["THE PUB SELLS FOOD FOR YOUR NEXT DIVE.", door(PUB), func(): return state == "pub"],
 		sleep_step,
 		["DIVE FROM THE END OF THE PIER.", door(-1), func(): return state in ["intro", "dive"]]]
 
@@ -1689,6 +1688,7 @@ func set_state(s: String) -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	if state == "service": pub.step(minf(delta, 0.05))
 	if last_clock < 0.25 and save.clock >= 0.25 and save.clock - last_clock < 0.2: new_day()
 	last_clock = save.clock
 	if not state in ["menu", "saves"]: guide_step()
@@ -1995,10 +1995,11 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO)
 		draw_rect(Rect2(0, 0, W, H), Color("182048"))
 		return
-	if state in ["friend", "bank", "depot", "missions", "pub"]:
+	if state in ["friend", "bank", "depot", "missions", "pub", "staff"]:
 		draw_set_transform(Vector2.ZERO)
 		draw_rect(Rect2(0, 0, W, H), Color("2c5848"))
 		return
+	if state == "service": return pub.draw()
 	if state in ["ranch", "barn", "store"]:
 		draw_set_transform(Vector2.ZERO)
 		draw_rect(Rect2(0, 0, W, H), Color("6c2c28") if state == "barn" else Color("3c6848"))
@@ -2076,6 +2077,8 @@ func draw_screen() -> void:
 		"bank": bank_screen()
 		"depot": depot_screen()
 		"pub": pub_screen()
+		"staff": pub.staff_screen()
+		"service": pub.screen()
 		"missions": missions_screen()
 		"inside":
 			var near := near_display()
@@ -2380,6 +2383,10 @@ func back() -> void:
 	match state:
 		"help": set_state(help_from)
 		"saves": set_state("menu")
+		"service":   # Esc only drops the job in hand; after closing time it leaves
+			if pub.over: pub.close()
+			else: pub.mini = {}
+		"staff": set_state("pub")
 		"ranch", "barn", "paths", "friend", "bank", "depot", "missions", "pub": set_state("shore")
 		"store": set_state("inside")
 		_: super.back()
@@ -2420,6 +2427,8 @@ func _input(ev: InputEvent) -> void:
 			return call_help()
 		if not state in ["menu", "shore", "inside", "dive", "pause", "sort", "boss"] and ((key and ev.physical_keycode == KEY_X) or (pad and ev.button_index == JOY_BUTTON_X)):
 			return close_screen()
+	if state in ["service", "staff"] and ((ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_ESCAPE) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_B)):
+		return back()
 	if state in ["ranch", "barn", "store", "saves", "paths", "friend", "bank", "depot", "missions", "pub"] and ((ev is InputEventKey and ev.pressed and ev.physical_keycode == KEY_ESCAPE) or (ev is InputEventJoypadButton and ev.pressed and ev.button_index == JOY_BUTTON_B)):
 		return set_state("inside" if state == "store" else ("menu" if state == "saves" else "shore"))
 	super._input(ev)
@@ -2451,19 +2460,19 @@ func raid_test() -> void:
 	ok = ok and raid_target() == ""
 	hpos = plot_rect(0).get_center()
 	ok = ok and raid_target() == "farmer"
-	for kind in ["dove", "eagle", "wolf"]:
+	for kind in ["mole", "eagle", "wolf"]:
 		new_farm()
 		f.gender = "male"
 		raid_demo(kind)
 		var path := land_path()
 		ok = ok and state == "boss" and fight.kind == kind
 		var rich: int = save.coins
-		fight.hit(fight.NEED)
+		fight.hit(fight.need)
 		fight.step(0.01)
 		for i in 40:
 			if state == "boss": fight.step(0.05)
 		ok = ok and state != "boss" and save.coins > rich and not raid_due(path)
-		f.day = int(f.day) + RAID_DAYS
+		f.day = int(f.day) + RAID_DAYS + 6   # the longest random gap
 		ok = ok and raid_due(path)   # it comes back
 		var beasts: int = f.animals.size()
 		f.logs = 2
@@ -2471,9 +2480,66 @@ func raid_test() -> void:
 		fight.grit = 0.0
 		fight.step(0.01)
 		ok = ok and state != "boss" and not raid_due(path)
-		if kind == "dove": ok = ok and f.plots.filter(func(q): return q.crop != "").size() == 2
+		if kind == "mole": ok = ok and f.plots.filter(func(q): return q.crop != "").size() == 2
 		if kind == "eagle": ok = ok and f.animals.size() == beasts - 1
 		if kind == "wolf": ok = ok and f.logs == 0
+	new_farm()
+	f.gender = "male"
+	raid_demo("eagle")
+	var seen := {}
+	fight.elapsed = fight.WAVE
+	for i in 4000:   # until every eagle attack has run (it never repeats one twice in a row)
+		fight.safe = 1.0
+		fight.rope = 0   # your gun would win the fight before every attack has shown
+		fight.phase = "fight"   # and a reward card would freeze it
+		fight.step(0.05)
+		seen[fight.atk] = true
+		if state != "boss" or (seen.has("lash") and seen.has("dive") and seen.has("flock")): break
+	ok = ok and seen.has("lash") and seen.has("dive") and seen.has("flock")
+	new_farm()
+	f.gender = "male"
+	raid_demo("mole")
+	seen = {}
+	fight.elapsed = fight.WAVE
+	for i in 4000:   # the mole's three attacks, standing still: the run keeps you on the ground at x 60
+		fight.safe = 1.0
+		fight.rope = 0   # your gun would win the fight before every attack has shown
+		fight.phase = "fight"   # and a reward card would freeze it
+		fight.step(0.05)
+		seen[fight.atk] = true
+		if state != "boss" or (seen.has("rocks") and seen.has("burrow") and seen.has("flock")): break
+	ok = ok and seen.has("rocks") and seen.has("burrow") and seen.has("flock") and fight.p.x == 60.0
+	new_farm()
+	f.gender = "male"
+	raid_demo("eagle")
+	raid_start("fisher")
+	seen = {}
+	fight.elapsed = fight.WAVE
+	for i in 4000:   # the shark's three attacks; the rings must have been made
+		fight.safe = 1.0
+		fight.rope = 0
+		fight.phase = "fight"
+		fight.step(0.05)
+		seen[fight.atk] = true
+		if state != "boss" or (seen.has("roar") and seen.has("whip") and seen.has("school")): break
+	ok = ok and seen.has("roar") and seen.has("whip") and seen.has("school")
+	new_farm()
+	f.gender = "male"
+	raid_demo("wolf")
+	seen = {}
+	fight.elapsed = fight.WAVE
+	var parried := false
+	for i in 4000:   # the wolf's three attacks; a held parry must turn a lunge into a stun
+		fight.safe = 0.0
+		fight.parry_t = 1.0
+		fight.grit = 60.0
+		fight.rope = 0
+		fight.phase = "fight"
+		fight.step(0.05)
+		seen[fight.atk] = true
+		parried = parried or fight.stun > 0
+		if state != "boss" or (seen.has("pounce") and seen.has("howl") and seen.has("stalk") and parried): break
+	ok = ok and seen.has("pounce") and seen.has("howl") and seen.has("stalk") and parried
 	f = keep
 	save.coins = coins
 	ok = ok and rain_test() and sleep_test()
@@ -2523,6 +2589,7 @@ func farm_test() -> void:
 	# day turns at 06:00, and sleeping through the night counts once
 	var d0: int = f.day; last_clock = 0.249; save.clock = 0.251; _process(0.0); ok = ok and f.day == d0 + 1
 	save.clock = 0.9; sleep(); ok = ok and f.day == d0 + 2 and save.clock == 0.3
+	save.clock = 0.24; sleep(); ok = ok and f.day == d0 + 3 and save.clock == 0.3
 	# save slots
 	ok = ok and slot_text(3) != "" and save_file(2) != save_file(1)
 	for career in ["fisher", "farmer", "rancher"]:
@@ -2571,6 +2638,25 @@ func farm_test() -> void:
 	interact(); ok = ok and f.saplings == 0 and planted(0)
 	f.day += 1; ok = ok and alive(0)
 	ok = ok and pub_test()
+	# keys only: Esc keeps the night open, accept picks the guest then stops the pour
+	f.today = {}; f.staff = {}
+	pub.open(); pub.next_in = 999.0
+	await get_tree().process_frame
+	accept(); back(); ok = ok and state == "service" and not pub.over
+	pub.seats[2] = {"id": 3, "x": pub.SEATS[2], "state": "wait", "cat": 0, "dish": pub.dish(0), "time": 0.0, "mood": 1.0}
+	pub.sure = false; focus = 0
+	await get_tree().process_frame
+	var before := int(f.served)
+	accept(); ok = ok and not pub.mini.is_empty()
+	await get_tree().process_frame
+	pub.mini.fill = 0.7; accept(); ok = ok and int(f.served) == before + 1
+	await get_tree().process_frame
+	focus = buttons.size() - 1; accept(); accept()   # CLOSE UP, then SURE
+	ok = ok and pub.over
+	pub.closed_at = t - 1.0
+	await get_tree().process_frame
+	accept(); ok = ok and state == "shore"
+	save.coins = 500; f.barn = {}; pub.bought(buy_item.bind(pub_goods()[1])); ok = ok and have("egg") == 1 and pub.fx.size() > 0
 	f.wagon = 1; ok = ok and log_room() == 10
 	f.horse = 1; ok = ok and log_room() == 15
 	f.wagon = 3; f.horse_fed = 10; ok = ok and log_room() == 25
@@ -2752,13 +2838,35 @@ func pub_test() -> bool:
 	f.paths = ["farmer"]; f.bought = []; f.barn = {}; f.logs = 0; f.served = 0; f.sold.pub = 0
 	save.coins = 100; buy_path("woodcutter")
 	var ok: bool = not has_path("woodcutter") and save.coins == 100   # too poor
+	buy_item(pub_goods()[1]); ok = ok and have("egg") == 1 and save.coins == 88
+	save.coins = 5; buy_item(pub_goods()[1]); ok = ok and have("egg") == 1 and save.coins == 5
+	f.barn = {}
 	save.coins = 1600; buy_path("woodcutter")
 	ok = ok and has_path("woodcutter") and save.coins == 100 and progress("woodcutter") >= HEAD_START
-	var cost := shortfall("VEG SOUP")
-	serve("VEG SOUP")
-	ok = ok and f.served == 1 and save.coins >= 100 - cost + dish_pay("VEG SOUP")
+	ok = ok and shift_test()
+	ok = ok and SPOTS.filter(func(s): return s[2] == PUB).size() == 1 and not SPOTS.any(func(s): return s[2] == 5)
 	f = keep
 	save.coins = coins
+	return ok
+
+# one night: a guest orders, you serve them, a hired cook works alone, wages come out
+func shift_test() -> bool:
+	f.today = {}; f.staff = {}; f.lv = {}; f.menu = [0, 0, 0]
+	save.coins = 1000
+	pub.hire("cook")
+	var ok: bool = save.coins == 700 and pub.rank("cook") == 1
+	pub.open(); ok = ok and state == "service"
+	pub.next_in = 999.0
+	pub.seats[0] = {"id": 3, "x": pub.SEATS[0], "state": "wait", "cat": 0, "dish": pub.dish(0), "time": 0.0, "mood": 1.0}
+	pub.tap(0); pub.mini.fill = 0.7; pub.act()
+	ok = ok and f.served == 1 and save.coins == 715
+	pub.seats[1] = {"id": 4, "x": pub.SEATS[1], "state": "wait", "cat": 1, "dish": pub.dish(1), "time": 0.0, "mood": 1.0}
+	for i in 200: pub.step(0.05)
+	ok = ok and f.served == 2
+	var before: int = save.coins
+	pub.close(); ok = ok and save.coins == before - pub.WAGE
+	pub.close(); ok = ok and state == "shore"
+	pub.open(); ok = ok and state == "shore"   # once a day
 	return ok
 
 func sleep_test() -> bool:
@@ -2779,7 +2887,7 @@ func rain_test() -> bool:
 	return ok and season() == real
 
 func raid_shots() -> void:
-	for kind in ["dove", "eagle", "wolf"]:
+	for kind in ["mole", "eagle", "wolf"]:
 		new_farm()
 		f.gender = ""
 		raid_demo(kind)
